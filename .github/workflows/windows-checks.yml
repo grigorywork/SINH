@@ -44,7 +44,7 @@ jobs:
             Get-FileHash (Join-Path $unpacked 'SITHI.exe') | ConvertTo-Json | Set-Content artifacts/windows-validation/portable.json
           } finally { if (-not $process.HasExited) { $process.Kill() } }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         with:
           name: SITHI-win-x64-test
           path: ${{ runner.temp }}/sithi-portable-smoke

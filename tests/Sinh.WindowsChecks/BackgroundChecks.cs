@@ -84,8 +84,13 @@ internal static class BackgroundChecks
         var stateStore = new StateStore(statePath);
         var target = Path.Combine(destination, Path.GetFileName(saved));
         File.Copy(saved, target);
-        var pair = new FolderPair { Source = source, Destination = destination, Exclusions = ["ignored", "service"] };
-        var request = new SyncRequest(pair.Id, PathRules.StableRoot(source), PathRules.StableRoot(destination), SyncMode.Updates, Exclusions: pair.Exclusions.ToArray());
+        var pair = new FolderPair
+        {
+            Source = source, Destination = destination, Mode = Sinh.Settings.SyncMode.Mirror, AllowDeletes = true,
+            Exclusions = ["ignored", "service"], IncludedExtensions = [".xlsx"]
+        };
+        var request = new SyncRequest(pair.Id, PathRules.StableRoot(source), PathRules.StableRoot(destination), SyncMode.Mirror, true,
+            pair.Exclusions.ToArray(), IncludedExtensions: pair.IncludedExtensions.ToArray());
         var plan = await new ComparisonService().CompareAsync(request);
         var confirmed = DateTimeOffset.UtcNow.AddMinutes(-3);
         await stateStore.SaveAsync(pair.Id, new(plan.Fingerprint, plan.Source, plan.Destination, confirmed));
@@ -104,6 +109,11 @@ internal static class BackgroundChecks
         await coordinator.RunAutomaticAsync(pair);
         Require(await File.ReadAllTextAsync(target) == "edits" && store.Current.Pairs.Single().LastSuccess > confirmed,
             "A real same-size/time edit was mistaken for a no-op");
+        var transfer = await coordinator.LoadTransferAsync(pair.Id);
+        var mirror = await coordinator.LoadMirrorAsync(pair.Id);
+        Require(transfer?.Files.SequenceEqual([new("saved.xlsx", true, false)]) == true &&
+            mirror != null && mirror.RunId == (await stateStore.LoadAsync(pair.Id))?.RunId,
+            "The confirmed mirror did not expose its transfer list and recovery run");
     }
 
     private static void Require(bool condition, string message)

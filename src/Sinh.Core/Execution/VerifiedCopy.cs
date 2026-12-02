@@ -30,7 +30,7 @@ internal static class VerifiedCopy
         IProgress<SyncProgress>? progress, string stage, CancellationToken token)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = ArrayPool<byte>.Shared.Rent(131072);
+        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(expected.Length, 4096, 131072));
         var watch = Stopwatch.StartNew();
         long copied = 0, lastReport = 0;
         try

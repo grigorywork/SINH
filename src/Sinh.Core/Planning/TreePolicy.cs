@@ -2,6 +2,11 @@ namespace Sinh.Core;
 
 internal static class TreePolicy
 {
+    internal static TreeSnapshot WithoutOfficeLocks(TreeSnapshot tree) =>
+        tree.Entries.Values.Any(ExclusionRules.IsOfficeLock)
+            ? TreeSnapshot.Create(tree.Root, tree.Entries.Values.Where(e => !ExclusionRules.IsOfficeLock(e)), tree.SkippedPaths, tree.LinkPaths)
+            : tree;
+
     internal static (TreeSnapshot A, TreeSnapshot B) ProtectLinks(TreeSnapshot a, TreeSnapshot b)
     {
         var links = (a.LinkPaths ?? []).Concat(b.LinkPaths ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

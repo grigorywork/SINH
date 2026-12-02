@@ -63,6 +63,7 @@ internal sealed class ArchiveTransfer
         }
 
         var localArchive = Path.Combine(work, LocalName);
+        PathRules.RejectLinks(localArchive);
         try
         {
             await CreateAsync(localArchive, operations, progress, token).ConfigureAwait(false);

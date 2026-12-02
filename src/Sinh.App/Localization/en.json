@@ -332,5 +332,6 @@
   "Передача архива": "Transferring archive",
   "Распаковка файлов": "Extracting files",
   "Программа заблокировала чтение файла. Повторите синхронизацию, когда чтение будет доступно": "Another program blocked file reading. Try again when the file can be read",
+  "Программа заблокировала замену файла назначения": "Another program blocked replacement of the destination file",
   "Переданный архив не прошёл проверку SHA256.": "The transferred archive did not pass SHA256 verification."
 }

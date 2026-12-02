@@ -53,6 +53,22 @@ internal static class ArchiveChecks
             require(await File.ReadAllTextAsync(old) == "previous revision", "Packaged replacement could not be restored");
         });
 
+        if (OperatingSystem.IsWindows()) await check("archive transfer works through the stable Windows volume paths used by the app", async () =>
+        {
+            var (a, b, store) = Setup();
+            await File.WriteAllTextAsync(Path.Combine(a, "work.xlsx"), "saved");
+            var source = PathRules.StableRoot(a);
+            var destination = PathRules.StableRoot(b);
+            require(source.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase) &&
+                destination.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase), "Fixture is missing stable volume paths");
+            var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), source, destination));
+            var packed = false;
+            await new SyncExecutor(store).ApplyAsync(plan, new(Archive: new(1, 1)),
+                new InlineProgress(p => packed |= p.Stage == "Упаковка файлов"));
+            require(packed && await File.ReadAllTextAsync(Path.Combine(b, "work.xlsx")) == "saved" && Packages(b).Length == 0,
+                "Volume GUID destination did not pack, copy, and clean up normally");
+        });
+
         await check("packing requires both thresholds; small selections and disabled packing use direct copy", async () =>
         {
             foreach (var (count, size, enabled) in new[] { (15, 30 * 1024, true), (15, 600 * 1024, true), (300, 128, true), (300, 30 * 1024, false) })

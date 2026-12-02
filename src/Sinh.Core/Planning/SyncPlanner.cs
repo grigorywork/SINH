@@ -12,6 +12,12 @@ public sealed class SyncPlanner
         (a, b) = TreePolicy.ProtectLinks(a, b);
         var fingerprint = Fingerprint(request);
         if (baseline?.Fingerprint != fingerprint) baseline = null;
+        if (baseline != null)
+            baseline = baseline with
+            {
+                Source = TreePolicy.WithoutOfficeLocks(baseline.Source),
+                Destination = TreePolicy.WithoutOfficeLocks(baseline.Destination)
+            };
         var desired = request.Mode switch
         {
             SyncMode.Updates or SyncMode.Mirror => OneWayMerge.Build(request, a, b),

@@ -42,6 +42,11 @@ internal static class ExecutionChecks
             editor.Flush(true);
             await executor.ApplyAsync(await comparison.CompareAsync(request, state));
             require(await File.ReadAllTextAsync(target) == "later save" && editor.CanWrite, "Saved changes were not copied while editor remained open");
+            var updated = (await store.LoadAsync(request.PairId))!;
+            var copiedLock = new Entry("~$work.xlsx", false, 4, "legacy", DateTime.UtcNow);
+            var legacy = updated with { Destination = TreeSnapshot.Create(b, updated.Destination.Entries.Values.Append(copiedLock)) };
+            var afterUpgrade = await comparison.CompareAsync(request, legacy);
+            require(!afterUpgrade.DestinationChanged && afterUpgrade.Operations.Count == 0, "Previous baseline's Office lock was mistaken for a destination edit");
         });
         await check("exclusive Office lock leaves the last destination revision intact", async () =>
         {

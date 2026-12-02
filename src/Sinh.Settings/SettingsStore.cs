@@ -111,6 +111,9 @@ public sealed class SettingsStore : IDisposable
             Pairs = FreezePairs(x.Pairs, previous),
             MaxParallelFiles = 1, // This release applies operations sequentially.
             SpeedLimitMiB = Math.Clamp(x.SpeedLimitMiB, 0, 10240),
+            MiniPairs = x.CompactPairs && x.MiniPairs,
+            ArchiveMinimumFiles = Math.Clamp(x.ArchiveMinimumFiles, 1, 1000000),
+            ArchiveMinimumMiB = Math.Clamp(x.ArchiveMinimumMiB, 1, 1048576),
             ScanMinutes = Math.Clamp(x.ScanMinutes, 1, 1440),
             LogDays = Math.Clamp(x.LogDays, 1, 3650),
             ConfigurationBackupDays = x.ConfigurationBackupDays is 0 or 1 or 3 or 10 or 30 ? x.ConfigurationBackupDays : 0,
@@ -126,8 +129,10 @@ public sealed class SettingsStore : IDisposable
             prior.TryGetValue(p.Id, out var old);
             if (ReferenceEquals(p, old)) return p;
             var exclusions = old != null && ReferenceEquals(p.Exclusions, old.Exclusions) ? old.Exclusions : Array.AsReadOnly((p.Exclusions ?? []).Where(e => e != null).ToArray());
+            var included = old != null && ReferenceEquals(p.IncludedExtensions, old.IncludedExtensions)
+                ? old.IncludedExtensions : Array.AsReadOnly((p.IncludedExtensions ?? []).ToArray());
             var valid = !string.IsNullOrWhiteSpace(p.Source) && !string.IsNullOrWhiteSpace(p.Destination);
-            return p with { Name = string.IsNullOrWhiteSpace(p.Name) ? "Новая пара" : p.Name, Source = p.Source ?? "", Destination = p.Destination ?? "", Exclusions = exclusions, IntervalMinutes = Math.Clamp(p.IntervalMinutes, 0, 10080), Paused = p.Paused || !valid, ApprovedRoots = valid ? p.ApprovedRoots : null };
+            return p with { Name = string.IsNullOrWhiteSpace(p.Name) ? "Новая пара" : p.Name, Source = p.Source ?? "", Destination = p.Destination ?? "", Exclusions = exclusions, IncludedExtensions = included, IntervalMinutes = Math.Clamp(p.IntervalMinutes, 0, 10080), Paused = p.Paused || !valid, ApprovedRoots = valid ? p.ApprovedRoots : null };
         }).ToArray();
         return Array.AsReadOnly(result);
     }

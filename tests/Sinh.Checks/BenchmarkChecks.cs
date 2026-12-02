@@ -43,6 +43,7 @@ internal static class BenchmarkChecks
                     measurements.Add(new { Scenario = name, FileCount = count, TotalBytes = (long)count * size, CompareMilliseconds = compareMs, ApplyMilliseconds = applyMs, RepeatCompareMilliseconds = repeatMs, WorkingSetBytes = Process.GetCurrentProcess().WorkingSet64, ManagedBytes = GC.GetTotalMemory(false) });
                     Console.WriteLine($"BENCH {name} bytes={(long)count * size} compare={compareMs:F1}ms apply={applyMs:F1}ms repeat={repeatMs:F1}ms");
                 }
+                await MeasureMixedDocumentsAsync(root, measurements);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
             var report = new { StartedAt = started, FinishedAt = DateTimeOffset.UtcNow, OS = System.Runtime.InteropServices.RuntimeInformation.OSDescription, Architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(), Runtime = Environment.Version.ToString(), Seed = 91827, BufferBytes = 131072, Measurements = measurements };
@@ -50,5 +51,51 @@ internal static class BenchmarkChecks
             return 0;
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static async Task MeasureMixedDocumentsAsync(string root, List<object> measurements)
+    {
+        const int smallCount = 600, smallBytes = 30 * 1024, pdfCount = 3, pdfBytes = 2 * 1024 * 1024;
+        var source = Directory.CreateDirectory(Path.Combine(root, "mixed-documents", "source")).FullName;
+        var random = new Random(53179);
+        var small = new byte[smallBytes];
+        for (var index = 0; index < smallCount; index++)
+        {
+            random.NextBytes(small); // Approximate already-compressed Office packages with incompressible data.
+            await File.WriteAllBytesAsync(Path.Combine(source, $"{index:D3}" + (index % 6 == 0 ? ".docx" : ".xlsx")), small);
+        }
+        var pdf = new byte[pdfBytes];
+        for (var index = 0; index < pdfCount; index++)
+        {
+            random.NextBytes(pdf);
+            await File.WriteAllBytesAsync(Path.Combine(source, $"drawing-{index}.pdf"), pdf);
+        }
+        using var process = Process.GetCurrentProcess();
+        foreach (var (run, packing) in new[] { (1, false), (2, true), (3, true), (4, false) })
+        {
+            var destination = Directory.CreateDirectory(Path.Combine(root, "mixed-documents", $"target-{run}")).FullName;
+            var store = new StateStore(Path.Combine(root, "mixed-documents", $"state-{run}"));
+            var request = new SyncRequest(Guid.NewGuid(), source, destination);
+            var startedCpu = process.TotalProcessorTime;
+            var watch = Stopwatch.StartNew();
+            var plan = await new ComparisonService().CompareAsync(request);
+            var compared = watch.Elapsed.TotalMilliseconds;
+            var packed = false;
+            var result = await new SyncExecutor(store).ApplyAsync(plan, new(History: false, Archive: packing ? new() : null),
+                new InlineProgress(p => packed |= p.Stage == "Упаковка файлов"));
+            watch.Stop();
+            if (packed != packing || !result.Source.SameContent(result.Destination)) throw new IOException("Mixed-document benchmark did not complete as configured.");
+            var total = watch.Elapsed.TotalMilliseconds;
+            var cpu = (process.TotalProcessorTime - startedCpu).TotalMilliseconds;
+            measurements.Add(new { Scenario = "mixed-documents", Run = run, Packing = packing, SmallCount = smallCount, SmallBytes = smallBytes,
+                PdfCount = pdfCount, PdfBytes = pdfBytes, CompareMilliseconds = compared, ApplyMilliseconds = total - compared,
+                TotalMilliseconds = total, CpuMilliseconds = cpu });
+            Console.WriteLine($"BENCH mixed-documents run={run} packing={packing} total={total:F1}ms cpu={cpu:F1}ms");
+        }
+    }
+
+    private sealed class InlineProgress(Action<SyncProgress> report) : IProgress<SyncProgress>
+    {
+        public void Report(SyncProgress value) => report(value);
     }
 }

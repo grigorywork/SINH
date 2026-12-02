@@ -29,7 +29,7 @@ internal sealed class FolderSources : StackPanel
                 var dialog = new OpenFolderDialog { Title = Localizer.T("Выберите папки"), Multiselect = multiple };
                 if (dialog.ShowDialog(Window.GetWindow(this)) == true) AddPaths(dialog.FolderNames);
             }
-            catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), Localizer.Error(ex), "SINH"); }
+            catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), Localizer.Error(ex), "SITHI"); }
         };
         Children.Add(pick);
     }

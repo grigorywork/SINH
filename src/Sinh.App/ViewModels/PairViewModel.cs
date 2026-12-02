@@ -11,7 +11,16 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     public bool IsRunning => status is "Сравнение…" or "Копирование…";
     public bool HasError => status == "Ошибка";
     public string InlinePaths => (effectiveSource ?? Pair.Source) + (Pair.Mode == SyncMode.TwoWay ? " ↔ " : " → ") + (effectiveDestination ?? Pair.Destination);
-    public string Details => Mode + "\n" + Paths;
+    private (long Source, long Destination)? sizes;
+    public string Sizes => sizes is { } value ? $"A {Localizer.FileSize(value.Source)} · B {Localizer.FileSize(value.Destination)}" : "";
+    public string Details => Mode + "\n" + Paths + (sizes == null ? "" : "\n" + Sizes);
+    internal void SetSizes(long source, long destination) => UpdateSizes((source, destination));
+    private void UpdateSizes((long, long)? value)
+    {
+        if (sizes == value) return;
+        sizes = value;
+        Raise(nameof(Sizes)); Raise(nameof(Details));
+    }
     public bool Included => !Pair.Paused;
     public AsyncCommand Toggle { get; } = new(toggle ?? (() => Task.CompletedTask));
     public void RefreshSelection() => Raise(nameof(Included));
@@ -19,7 +28,12 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     public void Update(FolderPair value)
     {
         var wasPaused = Pair.Paused;
-        if (Pair.Source != value.Source || Pair.Destination != value.Destination) effectiveSource = effectiveDestination = null;
+        if (Pair.Source != value.Source || Pair.Destination != value.Destination)
+        {
+            effectiveSource = effectiveDestination = null;
+            UpdateSizes(null);
+        }
+        else if (!ReferenceEquals(Pair.Exclusions, value.Exclusions) || !ReferenceEquals(Pair.IncludedExtensions, value.IncludedExtensions)) UpdateSizes(null);
         Pair = value;
         RefreshSelection(); Raise(nameof(Name)); Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(Details)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last));
         if (value.Paused) Status = "На паузе"; else if (wasPaused) Status = "Готова к запуску";
@@ -27,13 +41,18 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     public string Name => Pair.Name;
     private string? effectiveSource, effectiveDestination;
     public string Paths => (effectiveSource ?? Pair.Source) + (Pair.Mode == SyncMode.TwoWay ? "\n↔\n" : "\n↓\n") + (effectiveDestination ?? Pair.Destination);
-    public void SetResolvedPaths(string a, string b) { effectiveSource = a; effectiveDestination = b; Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(Details)); Raise(nameof(GroupPath)); }
+    public void SetResolvedPaths(string a, string b)
+    {
+        if (a == (effectiveSource ?? Pair.Source) && b == (effectiveDestination ?? Pair.Destination)) return;
+        effectiveSource = a; effectiveDestination = b; UpdateSizes(null);
+        Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(Details)); Raise(nameof(GroupPath));
+    }
     public string Mode => Localizer.T(Pair.Mode switch { SyncMode.Mirror => "Зеркало A → B", SyncMode.TwoWay => "Двусторонний обмен", _ => "Копирование обновлений A → B" });
     public string Last => Pair.LastSuccess?.ToLocalTime().ToString("g") ?? Localizer.T("Ещё не запускалась");
     private string status = pair.Paused ? "На паузе" : "Ручной запуск";
     private object?[] statusArgs = [];
     public string Status { get => Localizer.Format(status, statusArgs.ToArray()); set { statusArgs = []; Set(ref status, value); } }
     public void SetStatus(string key, params object?[] args) { status = key; statusArgs = args; Raise(nameof(Status)); }
-    public void RefreshLanguage() { Raise(nameof(Details)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last)); Raise(nameof(Status)); }
+    public void RefreshLanguage() { Raise(nameof(Details)); Raise(nameof(Sizes)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last)); Raise(nameof(Status)); }
 }
 

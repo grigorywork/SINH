@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -89,7 +91,13 @@ internal static class Program
         Children<Slider>(glass).First().Value = 17; glass.Close();
         Require(glass.Result == null && store.Current.Appearance == original, "Closing glass draft saved settings");
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Language = "en" } }); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Require(Children<Button>(window).Any(b => b.Content?.ToString() == "Compare"), "English captions did not update");
+        var compare = Children<Button>(window).Single(b => AutomationProperties.GetName(b) == "Compare");
+        Require(compare.Content is PackIcon { Kind: PackIconKind.Compare } && compare.ToolTip?.ToString() == "Compare" &&
+            new ButtonAutomationPeer(compare).GetName() == "Compare" && compare.Focusable && compare.MinHeight >= 40 && compare.MinWidth >= 40,
+            "Compare icon lost its translated tooltip, accessible name, focus or hit area");
+        var synchronize = (Button)window.FindName("SyncAction");
+        Require(Children<PackIcon>(synchronize).Any(i => i.Kind == PackIconKind.Sync) &&
+            new ButtonAutomationPeer(synchronize).GetName() == "Sync selected (0)", "Sync icon lost its accessible selection count");
         Capture(window, "main-en-dark");
         Console.WriteLine("PASS interface font scales, discarded glass draft and English captions");
         var viewport = (ScrollViewer)window.FindName("LayoutViewport");
@@ -121,6 +129,8 @@ internal static class Program
         await SelectionChecks.RunAsync(store, model, window, directory);
         await FailureChecks.RunAsync(model, directory);
         await PresentationChecks.RunAsync(store, model, window, directory);
+        await BackgroundChecks.RunAsync(directory);
+        await ManualPlanChecks.RunAsync(directory);
         var signature = Children<DeveloperSignature>(window).First();
         var button = Children<Button>(signature).First();
         Require(DeveloperSignature.Developer == "MSS9LN" && button.MinHeight >= 40, "Developer identity or hit area changed");

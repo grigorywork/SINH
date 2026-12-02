@@ -13,17 +13,19 @@ public sealed class PairListPresentation : Observable, IDisposable
     private readonly Dictionary<string, FolderGroup> groups = [];
     private readonly HashSet<PairViewModel> observed = [];
     public ICollectionView View { get; }
-    private bool compact = true, grouped;
+    private bool compact = true, mini, grouped;
     public bool Compact => compact;
+    public bool Mini => mini;
     public bool Grouped => grouped;
-    public string Caption => Localizer.T(compact ? "Вид: компактный" : "Вид: подробный");
+    public string Caption => Localizer.T(mini ? "Вид: мини" : compact ? "Вид: компактный" : "Вид: подробный");
     public PairListPresentation(ObservableCollection<PairViewModel> rows, Action<FolderGroup> collapsed)
     {
         this.rows = rows; this.collapsed = collapsed; View = new ListCollectionView(rows);
     }
     internal void Configure(AppSettings settings)
     {
-        if (Set(ref compact, settings.CompactPairs, nameof(Compact))) Raise(nameof(Caption));
+        var compactChanged = Set(ref compact, settings.CompactPairs, nameof(Compact));
+        if (Set(ref mini, settings.MiniPairs, nameof(Mini)) || compactChanged) Raise(nameof(Caption));
         if (Set(ref grouped, settings.GroupPairs, nameof(Grouped)))
         {
             using (View.DeferRefresh())

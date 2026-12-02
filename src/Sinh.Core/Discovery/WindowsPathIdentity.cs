@@ -22,13 +22,28 @@ internal static class WindowsPathIdentity
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out HandleInfo info);
 
-    private static Identity Read(string path)
+    private static SafeFileHandle OpenMetadata(string path)
     {
         // P/Invoke does not add .NET's long-path prefix; callers include console/test hosts without our manifest.
         var native = Path.GetFullPath(path);
         if (!native.StartsWith(@"\\?\", StringComparison.Ordinal))
             native = native.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + native[2..] : @"\\?\" + native;
-        using var handle = CreateFile(native, 0x80, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        return CreateFile(native, 0x80, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+    }
+
+    internal static bool StillNamesFile(string path, SafeFileHandle original)
+    {
+        using var current = OpenMetadata(path);
+        if (current.IsInvalid) return false;
+        if (!GetFileInformationByHandle(original, out var before) || !GetFileInformationByHandle(current, out var after))
+            return true; // Some SMB providers supply metadata but no file ID. Size and times are checked separately.
+        if ((before.IndexHigh | before.IndexLow) == 0 || (after.IndexHigh | after.IndexLow) == 0) return true;
+        return before.VolumeSerial == after.VolumeSerial && before.IndexHigh == after.IndexHigh && before.IndexLow == after.IndexLow;
+    }
+
+    private static Identity Read(string path)
+    {
+        using var handle = OpenMetadata(path);
         if (handle.IsInvalid) throw new IOException("Не удалось проверить физический путь: " + path, new Win32Exception(Marshal.GetLastWin32Error()));
         if (!GetFileInformationByHandle(handle, out var info)) throw new IOException("Не удалось проверить идентичность папки: " + path, new Win32Exception(Marshal.GetLastWin32Error()));
         var buffer = new StringBuilder(32768);

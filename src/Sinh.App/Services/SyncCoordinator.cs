@@ -6,16 +6,22 @@ namespace Sinh.App;
 internal sealed class SyncCoordinator : IDisposable
 {
     private readonly MainViewModel model;
-    private readonly StateStore stateStore = new(App.DataDirectory);
+    private readonly StateStore stateStore;
     private TaskCompletionSource completion = Completed();
     public Task Completion => completion.Task;
+    internal Task<TransferReport?> LoadTransferAsync(Guid pairId) => Task.Run(() => stateStore.LoadTransferAsync(pairId));
+    internal Task<MirrorRun?> LoadMirrorAsync(Guid pairId) => Task.Run(() => stateStore.LoadMirrorAsync(pairId));
     private static TaskCompletionSource Completed() { var source = new TaskCompletionSource(); source.SetResult(); return source; }
     private CancellationTokenSource? cancellation;
-    public SyncCoordinator(MainViewModel model)
+    public SyncCoordinator(MainViewModel model, StateStore? stateStore = null)
     {
+        this.stateStore = stateStore ?? new(App.DataDirectory);
         this.model = model; model.RunPair = (pair, apply) => RunAsync(pair, apply); model.CancelRun = () => cancellation?.Cancel(); model.RefreshCommands();
         model.Store.Changed += SettingsChanged;
+        model.SelectionSynchronized += NotifySelectionSynchronized;
     }
+    private static void NotifySelectionSynchronized(int count) =>
+        ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("SynchronizedPairs", count), "success");
     private void SettingsChanged(object? sender, Sinh.Settings.AppSettings settings)
     {
         System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
@@ -45,7 +51,7 @@ internal sealed class SyncCoordinator : IDisposable
             if (resolved == null) throw new System.IO.IOException("Настроенный носитель отключён.");
             await Task.Run(() => PairBoundaries.Validate(resolved, model.Store.Current.Pairs));
             pair.SetResolvedPaths(resolved.Source, resolved.Destination);
-            var request = await Task.Run(() => SyncScope.ExcludeInternalDirectory(new SyncRequest(resolved.Id, PathRules.StableRoot(resolved.Source), PathRules.StableRoot(resolved.Destination), (SyncMode)(int)resolved.Mode, resolved.AllowDeletes, resolved.Exclusions.ToArray(), SourceIdentity: WindowsVolumes.StableSource(resolved), DestinationIdentity: WindowsVolumes.StableDestination(resolved)), stateStore.DirectoryPath));
+            var request = await Task.Run(() => SyncScope.ExcludeInternalDirectory(new SyncRequest(resolved.Id, PathRules.StableRoot(resolved.Source), PathRules.StableRoot(resolved.Destination), (SyncMode)(int)resolved.Mode, resolved.AllowDeletes, resolved.Exclusions.ToArray(), SourceIdentity: WindowsVolumes.StableSource(resolved), DestinationIdentity: WindowsVolumes.StableDestination(resolved), IncludedExtensions: resolved.IncludedExtensions.ToArray()), stateStore.DirectoryPath));
             if (automatic && resolved.ApprovedRoots != SyncPlanner.Fingerprint(request)) { pair.Status = "Нужен ручной запуск после изменения настроек"; return false; }
             await Task.Run(() => new SyncExecutor(stateStore).RecoverAsync(contextAvailable: j => WindowsVolumes.CanRecover(j, model.Store.Current.Pairs)));
             model.ReportProgress(new("Сравнение…", ""));
@@ -53,8 +59,22 @@ internal sealed class SyncCoordinator : IDisposable
             var baseline = await Task.Run(() => stateStore.LoadAsync(request.PairId, cts.Token));
             stage = "Сравнение";
             var plan = await Task.Run(() => new ComparisonService().CompareAsync(request, baseline, progress, cts.Token));
+            pair.SetSizes(plan.SourceBytes, plan.DestinationBytes);
             pair.SetStatus("ChangeCount", plan.Operations.Count); model.Status = "Сравнение завершено. Пользовательские файлы не изменялись.";
-            if (!apply) { CancelableDialog.Show(new PlanWindow(plan, false, resolved.Source, resolved.Destination), System.Windows.Application.Current.MainWindow, cts.Token); return true; }
+            if (!apply)
+            {
+                var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
+                CancelableDialog.Show(new PlanWindow(plan, false, resolved.Source, resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token);
+                return true;
+            }
+            if (automatic && baseline != null && baseline.Fingerprint == plan.Fingerprint &&
+                plan.Operations.Count == 0 && plan.Conflicts.Count == 0 && !plan.DestinationChanged &&
+                plan.Source.SameScan(baseline.Source) && plan.Destination.SameScan(baseline.Destination))
+            {
+                pair.Status = "Готово";
+                model.SetStatus("Изменений нет.");
+                return true;
+            }
             var reversed = false;
             if (plan.DestinationChanged && request.Mode != SyncMode.TwoWay)
             {
@@ -69,11 +89,12 @@ internal sealed class SyncCoordinator : IDisposable
                     plan = await Task.Run(() => new ComparisonService().CompareAsync(reverse, progress: progress, cancellationToken: cts.Token));
                 }
             }
-            var review = PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots);
+            var review = PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync);
             if (plan.Operations.Count > 0 && review)
             {
                 ((App)System.Windows.Application.Current).ShowMain();
-                if (CancelableDialog.Show(new PlanWindow(plan, true, reversed ? resolved.Destination : resolved.Source, reversed ? resolved.Source : resolved.Destination), System.Windows.Application.Current.MainWindow, cts.Token) != true) return false;
+                var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
+                if (CancelableDialog.Show(new PlanWindow(plan, true, reversed ? resolved.Destination : resolved.Source, reversed ? resolved.Source : resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token) != true) return false;
             }
             stage = "Применение";
             pair.Status = "Копирование…";
@@ -81,12 +102,28 @@ internal sealed class SyncCoordinator : IDisposable
             Func<bool> mounted = () => WindowsVolumes.ContextMatches(resolved);
             var limits = await Task.Run(() => plan.Operations.Select(o => o.Root).Distinct(StringComparer.OrdinalIgnoreCase).Select(WindowsVolumes.GetLimits).ToArray());
             var maxBytes = limits.Length > 0 ? limits.Min(l => l.MaxFileBytes) : long.MaxValue; var maxName = limits.Length > 0 ? limits.Min(l => l.MaxComponentLength) : int.MaxValue;
-            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, new(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB, mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly)), progress, cts.Token));
-            if (reversed) await stateStore.SaveAsync(request.PairId, new(SyncPlanner.Fingerprint(request), state.Destination, state.Source, state.ConfirmedAt), cts.Token);
+            var archive = settings.ArchiveSmallFiles ? new ArchiveTransferOptions(settings.ArchiveMinimumFiles, settings.ArchiveMinimumMiB * 1048576L) : null;
+            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, new(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB, mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive), progress, cts.Token));
+            if (reversed) await stateStore.SaveAsync(request.PairId, state with { Fingerprint = SyncPlanner.Fingerprint(request), Source = state.Destination, Destination = state.Source }, cts.Token);
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = SyncPlanner.Fingerprint(request) } : p).ToArray() });
+            try
+            {
+                if (plan.Operations.Count > 0) await Task.Run(async () =>
+                {
+                    if (plan.Operations.Any(o => o.Kind == OperationKind.CopyFile))
+                        await stateStore.SaveTransferAsync(request.PairId, TransferReport.FromPlan(plan, state.ConfirmedAt, reversed));
+                    if (request.Mode == SyncMode.Mirror && state.RunId is { } id && plan.Operations.Any(o => o.Before is { Directory: false }))
+                        await stateStore.SaveMirrorAsync(request.PairId, new(id, state.ConfirmedAt));
+                });
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.T("Отчёт запуска сохранить не удалось.") + " " + ex.Message, "error");
+            }
             model.SetStatus("SyncCompleted", plan.Operations.Count);
             pair.Status = "Готово";
-            if (plan.Operations.Count > 0) ((App)System.Windows.Application.Current).Notify("Готово", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
+            if (automatic && plan.Operations.Count > 0)
+                ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
             return true;
         }
         catch (OperationCanceledException) { pair.Status = pair.Pair.Paused ? "На паузе" : "Остановлено"; model.Status = "Операция отменена."; }
@@ -100,5 +137,12 @@ internal sealed class SyncCoordinator : IDisposable
         finally { cancellation = null; model.ActivePairId = null; model.Busy = false; completion.TrySetResult(); }
         return false;
     }
-    public void Dispose() { model.Store.Changed -= SettingsChanged; cancellation?.Cancel(); model.RunPair = null; model.CancelRun = null; }
+    public void Dispose()
+    {
+        model.Store.Changed -= SettingsChanged;
+        model.SelectionSynchronized -= NotifySelectionSynchronized;
+        cancellation?.Cancel();
+        model.RunPair = null;
+        model.CancelRun = null;
+    }
 }

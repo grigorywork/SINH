@@ -22,7 +22,7 @@ public sealed class AsyncCommand(Func<Task> run, Func<bool>? canRun = null) : IC
         if (!CanExecute(parameter)) return;
         running = true; Refresh();
         try { await run(); }
-        catch (Exception ex) { System.Windows.MessageBox.Show(ex.Message, "SINH"); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(ex.Message, "SITHI"); }
         finally { running = false; Refresh(); }
     }
     public void Refresh() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);

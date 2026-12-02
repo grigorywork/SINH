@@ -7,7 +7,7 @@ namespace Sinh.App;
 
 public partial class App : System.Windows.Application
 {
-    internal static string DisplayVersion => typeof(App).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false).OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.4.0-preview.1";
+    internal static string DisplayVersion => typeof(App).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false).OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? typeof(App).Assembly.GetName().Version!.ToString();
     internal static string DataDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SINH");
     internal SettingsStore Store { get; private set; } = null!;
     private AppearanceService? appearance;
@@ -45,7 +45,13 @@ public partial class App : System.Windows.Application
             appearance = new AppearanceService(Store);
             var model = new MainViewModel(Store);
             if (recovered > 0) model.Status = $"Незавершённых запусков: {recovered}. Временные файлы убраны; выполните новое сравнение.";
-            if (recovery.RecoveryWarnings.Count > 0) model.Status = "Некоторые журналы требуют проверки; они сохранены в служебной папке SINH.";
+            if (recovery.RecoveryWarnings.Count > 0) model.Status = "Некоторые журналы требуют проверки; они сохранены в служебной папке SITHI.";
+            if (Store.Current.AutoStart)
+            {
+                try { await Task.Run(StartupManager.UpgradeLegacyAsync); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                { model.Status = "Не удалось обновить помощник автозапуска: " + ex.Message; }
+            }
             var window = new MainWindow(model);
             MainWindow = window;
             tray = new TrayService(Store);
@@ -53,9 +59,9 @@ public partial class App : System.Windows.Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             var background = e.Args.Contains("--background") || (e.Args.Contains("--startup") && Store.Current.StartMinimized);
             if (!background) window.Show();
-            if (Store.RecoveryMessage != null) MessageBox.Show(window, Store.RecoveryMessage, "SINH");
+            if (Store.RecoveryMessage != null) MessageBox.Show(window, Store.RecoveryMessage, "SITHI");
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "SINH — ошибка запуска"); Shutdown(1); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "SITHI — ошибка запуска"); Shutdown(1); }
     }
     protected override void OnExit(ExitEventArgs e) { configurationBackups?.Dispose(); tray?.Dispose(); appearance?.Dispose(); localization?.Dispose(); Store?.Dispose(); instance?.Dispose(); base.OnExit(e); }
 }

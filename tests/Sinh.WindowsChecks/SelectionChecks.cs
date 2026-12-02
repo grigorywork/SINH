@@ -10,25 +10,33 @@ internal static class SelectionChecks
     internal static async Task RunAsync(SettingsStore store, MainViewModel main, Window owner, string directory)
     {
         // Use a separate view-model with a controlled runner; never touch user paths or start the scheduler.
-        var selected = new[] { new FolderPair { Name = "Первая", Source = "A", Destination = "B" }, new FolderPair { Name = "Skipped", Source = "C", Destination = "D", Paused = true }, new FolderPair { Name = "Third", Source = "E", Destination = "F", UsbSide = UsbSide.Source } };
+        var selected = new[] { new FolderPair { Name = "Первая", Source = "A", Destination = "B" }, new FolderPair { Name = "Skipped", Source = "C", Destination = "D", Paused = true }, new FolderPair { Name = "Third", Source = "E", Destination = "F", Mode = SyncMode.Mirror, UsbSide = UsbSide.Source } };
         await store.UpdateAsync(s => s with { Pairs = selected }); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         using var model = new MainViewModel(store);
         var order = new List<Guid>(); var active = 0;
+        var successes = new List<int>();
+        model.SelectionSynchronized += count =>
+        {
+            Require(!model.BatchActive, "Success was announced before batch completion");
+            successes.Add(count);
+        };
         model.RunPair = async (row, apply) =>
         {
             Require(apply && ++active == 1 && model.BatchActive, "Batch overlapped or lost ownership");
             Require(!model.Add.CanExecute(null) && !model.Sync.CanExecute(null), "Batch allows reentrant edits or runs");
+            Require(successes.Count == 0, "Success was announced during a partial batch");
             order.Add(row.Pair.Id); await Task.Delay(5); active--; return true;
         };
         await model.RunSelectionAsync();
         Require(order.SequenceEqual(new[] { selected[0].Id, selected[2].Id }) && !model.BatchActive, "Checked profiles were skipped or unchecked profiles ran");
+        Require(successes.SequenceEqual([2]) && model.Status == Localizer.T("Всё синхронизировано"), "Completed updates and mirror did not produce one batch success");
         Require(main.Pairs.Count == 3 && main.Pairs[0].Included && !main.Pairs[1].Included, "Persisted checks did not reach UI rows");
         order.Clear();
         model.RunPair = (row, _) => { order.Add(row.Pair.Id); model.RequestStop(); return Task.FromResult(true); };
-        await model.RunSelectionAsync(); Require(order.Count == 1, "Stop started another profile");
+        await model.RunSelectionAsync(); Require(order.Count == 1 && successes.Count == 1, "Stopped batch started another profile or reported success");
         order.Clear();
         model.RunPair = (row, _) => { order.Add(row.Pair.Id); return Task.FromResult(false); };
-        await model.RunSelectionAsync(); Require(order.Count == 1, "Declined/failed profile did not stop batch");
+        await model.RunSelectionAsync(); Require(order.Count == 1 && successes.Count == 1, "Declined/failed profile did not stop batch or produced success");
         model.Pairs[0].Toggle.Execute(null); await store.FlushAsync(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(store.Current.Pairs[0].Paused && !model.Pairs[0].Included && !store.Current.Pairs[2].Paused, "Checkbox changed another pair or did not persist");
         var drive = Guid.NewGuid(); var root = System.IO.Path.GetPathRoot(directory)!;
@@ -58,6 +66,6 @@ internal static class SelectionChecks
         var editor = new PairWindow(created[0], created) { Owner = owner }; editor.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); editor.Close();
         Require(editor.Results.Count == 0, "Closing the editor wrote profiles");
         await store.UpdateAsync(s => s with { Pairs = [] }); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Console.WriteLine("PASS checked multi-profile ordering, pause isolation, stop/decline, USB-source remount/disconnect and multi-folder draft preflight");
+        Console.WriteLine("PASS checked multi-profile ordering, one completion for updates and mirror, no completion on stop/decline, pause isolation, USB-source remount/disconnect and multi-folder draft preflight");
     }
 }

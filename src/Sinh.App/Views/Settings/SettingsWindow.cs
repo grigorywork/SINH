@@ -14,7 +14,7 @@ public sealed partial class SettingsWindow : Window
     public SettingsWindow(SettingsStore store, Func<bool>? profileChangesAllowed = null)
     {
         this.profileChangesAllowed = profileChangesAllowed ?? (() => true);
-        this.store = store; Title = "SINH — настройки"; Width = 720; Height = 760; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        this.store = store; Title = "SITHI — настройки"; Width = 720; Height = 760; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var stack = new StackPanel { Margin = new Thickness(24) };
         Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var heading = new TextBlock { Text = "Настройки", Margin = new Thickness(0, 0, 0, 16) }; heading.SetResourceReference(TextBlock.FontSizeProperty, "DialogTitleFontSize"); stack.Children.Add(heading);
@@ -30,6 +30,10 @@ public sealed partial class SettingsWindow : Window
         Section("Дополнительно", () =>
         {
             var panel = new StackPanel();
+            var showPlan = new CheckBox { Content = "Показывать план при ручной синхронизации", IsChecked = store.Current.ShowPlanBeforeSync, MinHeight = 40 };
+            showPlan.Checked += (_, _) => Save(s => s with { ShowPlanBeforeSync = true });
+            showPlan.Unchecked += (_, _) => Save(s => s with { ShowPlanBeforeSync = false });
+            panel.Children.Add(showPlan);
             panel.Children.Add(StartupPanel()); panel.Children.Add(PerformancePanel());
             panel.Children.Add(Text("Копия настроек")); panel.Children.Add(ConfigurationPanel());
             return panel;

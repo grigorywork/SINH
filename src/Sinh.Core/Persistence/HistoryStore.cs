@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Sinh.Core;
 
-public sealed record HistoryEntry(Guid Id, Guid PairId, string OriginalPath, string ArchivePath, Entry Version, DateTimeOffset CreatedAt, string? RootIdentity = null, bool SafetyCopy = false);
+public sealed record HistoryEntry(Guid Id, Guid PairId, string OriginalPath, string ArchivePath, Entry Version, DateTimeOffset CreatedAt, string? RootIdentity = null, bool SafetyCopy = false, Guid? RunId = null);
 
 public sealed class HistoryStore(string dataDirectory)
 {
@@ -17,7 +17,7 @@ public sealed class HistoryStore(string dataDirectory)
         PathRules.Under(Root, entry.Version.RelativePath);
         PathRules.RejectLinks(entry.ArchivePath);
     }
-    public async Task<HistoryEntry> ArchiveAsync(Guid pairId, string originalPath, Entry version, long limitBytes, CancellationToken token, string? rootIdentity = null, bool safetyCopy = false)
+    public async Task<HistoryEntry> ArchiveAsync(Guid pairId, string originalPath, Entry version, long limitBytes, CancellationToken token, string? rootIdentity = null, bool safetyCopy = false, Guid? runId = null)
     {
         Directory.CreateDirectory(Root);
         // A store is scoped to one serialized application run. Measure once, account for each committed archive.
@@ -29,14 +29,14 @@ public sealed class HistoryStore(string dataDirectory)
         try
         {
             await VerifiedCopy.CopyAsync(originalPath, archive, version, 0, null, "История", token, () => { owned = true; return Task.CompletedTask; }).ConfigureAwait(false);
-            var entry = new HistoryEntry(id, pairId, originalPath, archive, version, DateTimeOffset.UtcNow, rootIdentity, safetyCopy);
+            var entry = new HistoryEntry(id, pairId, originalPath, archive, version, DateTimeOffset.UtcNow, rootIdentity, safetyCopy, runId);
             await StateStore.AtomicJsonAsync(Path.ChangeExtension(archive, ".json"), entry, token).ConfigureAwait(false);
             usedBytes = used + version.Length;
             return entry;
         }
         catch { usedBytes = null; if (owned && File.Exists(archive)) File.Delete(archive); throw; }
     }
-    public async Task<IReadOnlyList<HistoryEntry>> ListAsync(Guid pairId, CancellationToken token = default)
+    public async Task<IReadOnlyList<HistoryEntry>> ListAsync(Guid pairId, CancellationToken token = default, Guid? runId = null)
     {
         warnings.Clear();
         var folder = Path.Combine(Root, pairId.ToString("N")); if (!Directory.Exists(folder)) return [];
@@ -49,7 +49,7 @@ public sealed class HistoryStore(string dataDirectory)
                 await using var stream = File.OpenRead(file);
                 var entry = await JsonSerializer.DeserializeAsync<HistoryEntry>(stream, StateStore.Json, token).ConfigureAwait(false);
                 if (entry == null || entry.PairId != pairId || Path.ChangeExtension(entry.ArchivePath, ".json") != file) throw new IOException("Недопустимая запись истории.");
-                Validate(entry); result.Add(entry);
+                if (runId == null || entry.RunId == runId) { Validate(entry); result.Add(entry); }
             }
             catch (Exception ex) when (ex is JsonException or IOException or ArgumentException or UnauthorizedAccessException)
             { warnings.Add(Path.GetFileName(file) + ": " + ex.Message); }

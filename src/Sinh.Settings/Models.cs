@@ -34,6 +34,7 @@ public sealed record FolderPair
     public bool WatchChanges { get; init; }
     public int IntervalMinutes { get; init; }
     public IReadOnlyList<string> Exclusions { get; init; } = [];
+    public IReadOnlyList<string> IncludedExtensions { get; init; } = [];
     public Guid? UsbId { get; init; }
     public string? UsbRelativePath { get; init; }
     public Guid? SourceVolumeId { get; init; }
@@ -48,16 +49,21 @@ public sealed record AppSettings
     public int SchemaVersion { get; init; } = CurrentSchema;
     public Appearance Appearance { get; init; } = new();
     public bool CompactPairs { get; init; } = true;
+    public bool MiniPairs { get; init; }
     public bool GroupPairs { get; init; } = true;
     public IReadOnlyList<FolderPair> Pairs { get; init; } = [];
     public bool AutoStart { get; init; }
     public bool StartMinimized { get; init; }
     public CloseBehavior CloseBehavior { get; init; }
+    public bool ShowPlanBeforeSync { get; init; }
     public bool NotifySuccess { get; init; } = true;
     public bool NotifyError { get; init; } = true;
     public bool NotifyConflict { get; init; } = true;
     public int MaxParallelFiles { get; init; } = 1;
     public int SpeedLimitMiB { get; init; }
+    public bool ArchiveSmallFiles { get; init; } = true;
+    public int ArchiveMinimumFiles { get; init; } = 300;
+    public int ArchiveMinimumMiB { get; init; } = 8;
     public int ScanMinutes { get; init; } = 10;
     public int LogDays { get; init; } = 30;
     public int ConfigurationBackupDays { get; init; }

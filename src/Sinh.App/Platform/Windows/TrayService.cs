@@ -7,13 +7,13 @@ namespace Sinh.App;
 
 internal sealed class TrayService : IDisposable
 {
-    private readonly Forms.NotifyIcon tray = new() { Text = "SINH · MSS9LN", Visible = false };
+    private readonly Forms.NotifyIcon tray = new() { Text = "SITHI · MSS9LN", Visible = false };
     private readonly SettingsStore store;
     internal TrayService(SettingsStore store)
     {
         this.store = store;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Открыть SINH", null, (_, _) => ((App)System.Windows.Application.Current).ShowMain());
+        menu.Items.Add("Открыть SITHI", null, (_, _) => ((App)System.Windows.Application.Current).ShowMain());
         menu.Items.Add("Пауза всех пар", null, async (_, _) =>
         {
             try { await store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p with { Paused = true }).ToArray() }); }
@@ -29,7 +29,7 @@ internal sealed class TrayService : IDisposable
     private void ApplyIcon()
     {
         var menu = tray.ContextMenuStrip;
-        if (menu != null) { menu.Items[0].Text = Localizer.T("Открыть SINH"); menu.Items[1].Text = Localizer.T("Пауза всех пар"); menu.Items[3].Text = Localizer.T("Выход"); }
+        if (menu != null) { menu.Items[0].Text = Localizer.T("Открыть SITHI"); menu.Items[1].Text = Localizer.T("Пауза всех пар"); menu.Items[3].Text = Localizer.T("Выход"); }
         if (tray.Icon != null) return;
         var resource = System.Windows.Application.GetResourceStream(AssetUris.For("Assets/mirror.ico"));
         using var stream = resource!.Stream;
@@ -39,7 +39,7 @@ internal sealed class TrayService : IDisposable
     {
         var s = store.Current;
         if (kind == "success" && !s.NotifySuccess || kind == "error" && !s.NotifyError || kind == "conflict" && !s.NotifyConflict) return;
-        tray.ShowBalloonTip(5000, "SINH · " + Localizer.T(title), message.Length > 240 ? message[..240] : message, kind == "error" ? Forms.ToolTipIcon.Error : kind == "conflict" ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
+        tray.ShowBalloonTip(5000, "SITHI · " + Localizer.T(title), message.Length > 240 ? message[..240] : message, kind == "error" ? Forms.ToolTipIcon.Error : kind == "conflict" ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
     }
     public void Dispose() { store.Changed -= SettingsChanged; tray.Visible = false; var icon = tray.Icon; var menu = tray.ContextMenuStrip; tray.Dispose(); icon?.Dispose(); menu?.Dispose(); }
 }

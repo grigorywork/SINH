@@ -29,6 +29,14 @@ internal sealed class Localizer : INotifyPropertyChanged
     }
     public event PropertyChangedEventHandler? PropertyChanged;
     internal static string T(string russian) => Current.Language == "en" && English.TryGetValue(russian, out var english) ? english : russian;
+    internal static string FileSize(long bytes)
+    {
+        var units = Current.Language == "en" ? new[] { "B", "KiB", "MiB", "GiB", "TiB" } : new[] { "Б", "КиБ", "МиБ", "ГиБ", "ТиБ" };
+        var unit = 0;
+        var size = (double)bytes;
+        while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
+        return size.ToString(unit == 0 ? "N0" : "0.##") + " " + units[unit];
+    }
     internal static string Error(Exception error)
     {
         var message = error.Message;
@@ -47,14 +55,19 @@ internal sealed class Localizer : INotifyPropertyChanged
             "RemoveProfile" => english ? "Remove “{0}” from the list? Files will be kept.\n{1}\n→ {2}" : "Удалить «{0}» из списка? Файлы сохранятся.\n{1}\n→ {2}",
             "SyncSelection" => english ? "Sync selected ({0})" : "Синхронизировать ({0})",
             "SyncCompleted" => english ? "Synchronization completed · {0} operations." : "Синхронизация завершена · {0} операций.",
+            "SynchronizedPairs" => english ? "Profiles synchronized: {0}" : "Синхронизировано пар: {0}",
             "StagePath" => "{0} · {1}",
             "PairOperations" => english ? "{0} · operations: {1}" : "{0} · операций: {1}",
             "ProgressBytes" => english ? "{0:N1} / {1:N1} MiB" : "{0:N1} / {1:N1} МиБ",
             "ProgressScan" => english ? "Read: {0:N1} MiB" : "Прочитано: {0:N1} МиБ",
             "ProgressOperations" => english ? "{0:N0} / {1:N0} operations" : "{0:N0} / {1:N0} операций",
-            "PlanSummary" => english ? "Operations: {0} · Deletions: {1} · Copy: {2:F1} MiB · Conflicts: {3}\nSource: {4}\nDestination: {5}" : "Операций: {0} · Удалений: {1} · Копирование: {2:F1} МиБ · Конфликтов: {3}\nИсточник: {4}\nНазначение: {5}",
+            "PlanSpace" => english ? "{0} · free {1} · temporary space {2} · estimated remaining {3}" : "{0} · свободно {1} · временно нужно {2} · останется примерно {3}",
+            "PlanSpaceUnknown" => english ? "{0} · temporarily needed {1} · free space unavailable" : "{0} · временно нужно {1} · свободное место неизвестно",
+            "MirrorHistoryIntro" => english ? "“{0}” · saved versions from the mirror run at {1}" : "«{0}» · версии из запуска зеркала {1}",
+            "EjectVeto" => english ? "Windows denied device removal: {0}" : "Windows отклонила извлечение: {0}",
+            "PlanSummary" => english ? "Operations: {0} · Deletions: {1} · Copy: {2} · Conflicts: {3}\nSource ({6}): {4}\nDestination ({7}): {5}" : "Операций: {0} · Удалений: {1} · Копирование: {2} · Конфликтов: {3}\nИсточник ({6}): {4}\nНазначение ({7}): {5}",
             "ImportSummary" => english ? "Replace settings? Profiles: {0}; unavailable or invalid paths: {1}. All profiles will be paused; automatic runs and deletions disabled. Current settings will be backed up." : "Заменить настройки? Пар: {0}; недоступных или недопустимых путей: {1}. Все пары будут на паузе; автоматика и удаления выключены. Текущие настройки сохранятся отдельной копией.",
-            "About" => "SINH {0}",
+            "About" => "SITHI {0}",
             "HistoryIntro" => english ? "History for “{0}” · shared limit {1} MiB. Stored on this computer. Versions are kept until manually deleted." : "История пары «{0}» · лимит всей истории {1} МиБ. Хранится на этом компьютере. Версии сохраняются до удаления вручную.",
             _ => T(key)
         };

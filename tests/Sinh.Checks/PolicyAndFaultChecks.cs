@@ -11,7 +11,8 @@ internal static class PolicyAndFaultChecks
         await check("review policy distinguishes ordinary runs, USB direction and two-way conflicts", async () =>
         {
             var (a, b, _) = Setup(); await File.WriteAllTextAsync(Path.Combine(a, "file"), "data"); var request = new SyncRequest(Guid.NewGuid(), a, b); var plan = await new ComparisonService().CompareAsync(request);
-            require(PlanReviewPolicy.RequiresReview(plan, false, plan.Fingerprint), "Manual preview bypassed");
+            require(!PlanReviewPolicy.RequiresReview(plan, false, null), "Manual preview enabled by default");
+            require(PlanReviewPolicy.RequiresReview(plan, false, plan.Fingerprint, showManualPlan: true), "Manual preview setting ignored");
             require(PlanReviewPolicy.RequiresReview(plan, true, null), "New profile auto-applied");
             require(!PlanReviewPolicy.RequiresReview(plan, true, plan.Fingerprint), "Ordinary configured run asks again");
             require(PlanReviewPolicy.RequiresReview(plan with { DestinationChanged = true }, true, plan.Fingerprint), "USB changes auto-overwritten");
@@ -25,6 +26,7 @@ internal static class PolicyAndFaultChecks
         {
             var (a, b, _) = Setup(); for (var i = 0; i < 12; i++) await File.WriteAllTextAsync(Path.Combine(b, "old-" + i), "x"); var request = new SyncRequest(Guid.NewGuid(), a, b, SyncMode.Mirror, true); var plan = await new ComparisonService().CompareAsync(request);
             require(PlanReviewPolicy.IsMassDeletion(plan) && PlanReviewPolicy.RequiresReview(plan, true, plan.Fingerprint), "Mass deletion auto-applied");
+            require(!PlanReviewPolicy.RequiresReview(plan, false, plan.Fingerprint), "Manual mirror ignored the disabled preview setting");
         });
         await check("forged copy cannot read outside configured snapshots", async () =>
         {

@@ -12,7 +12,7 @@ public sealed class PairWindow : Window
     public PairWindow(FolderPair? original, IReadOnlyList<FolderPair>? existing = null)
     {
         var pair = original ?? new();
-        Title = original == null ? "SINH — новая пара" : "SINH — изменить пару";
+        Title = original == null ? "SITHI — новая пара" : "SITHI — изменить пару";
         Width = 650; Height = 700; MinWidth = 520; MinHeight = 450; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(24) };
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -40,7 +40,7 @@ public sealed class PairWindow : Window
         var watch = new CheckBox { Content = "При изменении файлов", IsChecked = pair.WatchChanges }; panel.Children.Add(watch);
         var interval = Field("Интервал, мин · 0 — выключено", pair.IntervalMinutes.ToString());
         var exclusions = Field("Исключения · по одному шаблону на строку", string.Join(Environment.NewLine, pair.Exclusions)); exclusions.AcceptsReturn = true; exclusions.Height = 65;
-        panel.Children.Add(new TextBlock { Text = "Первый запуск — вручную. Для работы без открытого окна включите автозапуск SINH.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
+        panel.Children.Add(new TextBlock { Text = "Первый запуск — вручную. Для работы без открытого окна включите автозапуск SITHI.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
         var actions = new WrapPanel(); var save = new Button { Content = "Сохранить", IsDefault = true }; var cancel = new Button { Content = "Отмена", IsCancel = true };
         actions.Children.Add(save); actions.Children.Add(cancel); panel.Children.Add(actions);
         var saving = false;
@@ -64,7 +64,7 @@ public sealed class PairWindow : Window
                 saving = false;
                 Results = results; DialogResult = true;
             }
-            catch (Exception ex) { MessageBox.Show(this, Localizer.Error(ex), "SINH"); }
+            catch (Exception ex) { MessageBox.Show(this, Localizer.Error(ex), "SITHI"); }
             finally { saving = false; IsEnabled = true; }
         };
     }

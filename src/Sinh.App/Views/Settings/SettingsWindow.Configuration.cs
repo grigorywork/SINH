@@ -33,7 +33,7 @@ public sealed partial class SettingsWindow
         var export = new Button { Content = "Экспорт…" }; actions.Children.Add(export);
         export.Click += async (_, _) => await Execute(export, async () =>
         {
-            var dialog = new SaveFileDialog { FileName = "SINH-settings.json", Filter = "JSON|*.json", DefaultExt = ".json" };
+            var dialog = new SaveFileDialog { FileName = "SITHI-settings.json", Filter = "JSON|*.json", DefaultExt = ".json" };
             if (dialog.ShowDialog(this) != true) return;
             await ConfigurationTransfer.ExportAsync(store.Current, dialog.FileName); status.Text = Localizer.T("Сохранено");
         });
@@ -49,7 +49,7 @@ public sealed partial class SettingsWindow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
             }));
             var message = Localizer.Format("ImportSummary", snapshot.Pairs.Count, invalid);
-            if (MessageBox.Show(this, message, "SINH", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(this, message, "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
             await ConfigurationBackups.SaveAsync(store.Current);
             var previous = store.Current.AutoStart;
             await StartupManager.SetEnabledAsync(false);

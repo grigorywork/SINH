@@ -1,35 +1,60 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Sinh.App">
+  <Style x:Key="PairActionsStyle" TargetType="local:PairActionsButton" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Padding" Value="6,0"/>
+    <Setter Property="Margin" Value="4,0,0,0"/>
+    <Setter Property="MinWidth" Value="40"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="ToolTip" Value="{local:Tr 'Действия пары'}"/>
+    <Setter Property="AutomationProperties.Name" Value="{local:Tr 'Действия пары'}"/>
+    <Setter Property="AutomationProperties.HelpText" Value="{Binding Name}"/>
+  </Style>
+  <DataTemplate x:Key="MiniPairTemplate">
+    <Grid ToolTip="{Binding Details}" AutomationProperties.HelpText="{Binding Details}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="140"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Command="{Binding Toggle}" AutomationProperties.Name="{Binding Name}" MinHeight="40" MinWidth="40"/>
+      <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="2" Text="{Binding Sizes}" Foreground="{DynamicResource Muted}" Margin="8,0" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="3" Text="{Binding Status}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      <local:PairActionsButton Grid.Column="4" Style="{StaticResource PairActionsStyle}"/>
+    </Grid>
+  </DataTemplate>
   <DataTemplate x:Key="CompactPairTemplate">
     <Grid ToolTip="{Binding Details}" AutomationProperties.HelpText="{Binding Details}">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Command="{Binding Toggle}" AutomationProperties.Name="{Binding Name}" MinHeight="40" MinWidth="40"/>
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
         <DockPanel>
           <TextBlock DockPanel.Dock="Right" Text="{Binding ModeCaption}" Foreground="{DynamicResource Muted}" Margin="8,0,0,0"/>
           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <TextBlock Text="{Binding InlinePaths}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+        <DockPanel Margin="0,3,0,0">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Sizes}" Foreground="{DynamicResource Muted}" Margin="8,0,0,0"/>
+          <TextBlock Text="{Binding InlinePaths}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
       </StackPanel>
       <StackPanel Grid.Column="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding Status}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding Last}" Foreground="{DynamicResource Muted}" ToolTip="{local:Tr 'Последний успех'}" Margin="0,3,0,0"/>
       </StackPanel>
+      <local:PairActionsButton Grid.Column="3" Style="{StaticResource PairActionsStyle}"/>
     </Grid>
   </DataTemplate>
   <DataTemplate x:Key="DetailedPairTemplate">
-    <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+    <Grid ToolTip="{Binding Details}" AutomationProperties.HelpText="{Binding Details}">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Command="{Binding Toggle}" AutomationProperties.Name="{Binding Name}" VerticalAlignment="Top" MinHeight="40" MinWidth="40"/>
       <StackPanel Grid.Column="1">
         <TextBlock Text="{Binding Name}" FontSize="{DynamicResource RowTitleFontSize}" FontWeight="SemiBold"/>
         <TextBlock Text="{Binding Mode}" Foreground="{DynamicResource Muted}" Margin="0,4"/>
         <TextBlock Text="{Binding Paths}" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Sizes}" Foreground="{DynamicResource Muted}"/>
       </StackPanel>
       <StackPanel Grid.Column="2" Margin="16,0,0,0">
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold"/>
         <TextBlock Text="{local:Tr 'Последний успех'}" Foreground="{DynamicResource Muted}" Margin="0,12,0,3"/>
         <TextBlock Text="{Binding Last}"/>
       </StackPanel>
+      <local:PairActionsButton Grid.Column="3" Style="{StaticResource PairActionsStyle}"/>
     </Grid>
   </DataTemplate>
   <ControlTemplate x:Key="ExpandedFolderGroup" TargetType="GroupItem">

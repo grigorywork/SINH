@@ -6,8 +6,9 @@ internal static class SharedFile
     {
         try
         {
+            // The scanner and copy path already read into pooled buffers.
             return new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-                131072, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                1, FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
         catch (IOException ex) when (IsLocked(ex)) { throw Locked(path, ex); }
     }

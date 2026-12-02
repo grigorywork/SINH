@@ -63,6 +63,20 @@ internal static class PresentationChecks
             Program.Children<TextBlock>(mini).Any(t => t.Text == model.Pairs[0].Sizes) &&
             System.Windows.Automation.AutomationProperties.GetHelpText((DependencyObject)miniCheck.Parent).Contains(pairs[0].Source),
             "Mini density clipped controls, paths, or sizes");
+        var actions = Program.Children<PairActionsButton>(mini).Single();
+        Require(actions.ActualHeight >= 40 && actions.ActualWidth >= 40 &&
+            System.Windows.Automation.AutomationProperties.GetName(actions) == Localizer.T("Действия пары"),
+            "The pair menu lost its accessible label or touch target");
+        var menu = new ContextMenu();
+        ((MainWindow)window).AddPairActions(menu, model.Pairs[0]);
+        var expectedActions = new[] { "Типы файлов…", "Скопировать список передачи", "Сравнить и проверить место",
+            "Восстановление после зеркала", "Безопасно извлечь USB" }.Select(Localizer.T);
+        Require(menu.Items.OfType<MenuItem>().Select(i => i.Header.ToString()).SequenceEqual(expectedActions),
+            "Optional commands are missing from the pair menu");
+        var text = MainWindow.FormatTransfer("Объект", new(DateTimeOffset.Now,
+            [new("Новый.pdf", false, false), new("Ведомость.xlsx", true, true)]));
+        Require(text.Contains(Localizer.T("Добавлены")) && text.Contains(Localizer.T("Обновлены")) &&
+            text.Contains("Новый.pdf · A → B") && text.Contains("Ведомость.xlsx · B → A"), "Clipboard report lost files or directions");
         using (var recreated = new MainViewModel(store)) Require(recreated.List.Mini, "Mini preference lost on reconstruction");
         Program.Capture(window, "folders-mini-expanded");
         await store.UpdateAsync(s => s with { MiniPairs = false }); await Layout(window);
@@ -88,6 +102,6 @@ internal static class PresentationChecks
         await store.UpdateAsync(s => s with { GroupPairs = false, CompactPairs = false }); await Layout(window);
         using (var recreated = new MainViewModel(store)) Require(!recreated.List.Grouped && !recreated.List.Compact && recreated.Pairs.Count == 5, "Preferences lost after model recreation");
         await store.UpdateAsync(s => s with { Pairs = [], CompactPairs = true, GroupPairs = true }); await Layout(window);
-        Console.WriteLine("PASS six-folder collapse, compact/detailed density, long header, live errors/checks, hidden selection, batch and removal without file deletion");
+        Console.WriteLine("PASS six-folder collapse, compact/detailed density, hidden pair actions, transfer list, long header, live errors/checks, hidden selection, batch and removal without file deletion");
     }
 }

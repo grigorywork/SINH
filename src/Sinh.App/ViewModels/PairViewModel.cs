@@ -33,7 +33,7 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
             effectiveSource = effectiveDestination = null;
             UpdateSizes(null);
         }
-        else if (!ReferenceEquals(Pair.Exclusions, value.Exclusions)) UpdateSizes(null);
+        else if (!ReferenceEquals(Pair.Exclusions, value.Exclusions) || !ReferenceEquals(Pair.IncludedExtensions, value.IncludedExtensions)) UpdateSizes(null);
         Pair = value;
         RefreshSelection(); Raise(nameof(Name)); Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(Details)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last));
         if (value.Paused) Status = "На паузе"; else if (wasPaused) Status = "Готова к запуску";

@@ -16,8 +16,11 @@ public sealed class SyncExecutor(StateStore store)
         CheckContext();
         PathRules.ValidatePair(request.Source, request.Destination);
         if (options.DestinationReadOnly && plan.Operations.Count > 0) throw new IOException("Носитель назначения доступен только для чтения.");
+        var types = FileTypeFilter.Create(request.IncludedExtensions);
         foreach (var operation in plan.Operations)
         {
+            if (types != null && (operation.Kind is OperationKind.CopyFile or OperationKind.DeleteFile) && !types.Contains(Path.GetExtension(operation.RelativePath)))
+                throw new IOException("Операция затрагивает файл вне выбранных типов: " + operation.RelativePath);
             if (operation.Kind == OperationKind.CopyFile && operation.Bytes > options.MaxFileBytes) throw new IOException("Файл превышает ограничение файловой системы назначения: " + operation.RelativePath);
             if (operation.Kind is OperationKind.CopyFile or OperationKind.CreateDirectory && operation.RelativePath.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]).Any(component => component.Length > options.MaxComponentLength)) throw new IOException("Имя превышает ограничение файловой системы назначения: " + operation.RelativePath);
         }
@@ -25,7 +28,7 @@ public sealed class SyncExecutor(StateStore store)
         if (plan.Fingerprint != SyncPlanner.Fingerprint(request)) throw new IOException("План не соответствует настройкам пары.");
         var lockDir = Path.Combine(store.DirectoryPath, "locks"); Directory.CreateDirectory(lockDir);
         await using var lease = new FileStream(Path.Combine(lockDir, request.PairId.ToString("N") + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var run = Guid.NewGuid().ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run); Directory.CreateDirectory(work);
+        var runId = Guid.NewGuid(); var run = runId.ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run); Directory.CreateDirectory(work);
         var journalPath = Path.Combine(store.DirectoryPath, "journal", "active", run + ".json");
         var journal = new JournalState(request.PairId, request.Source, request.Destination, "Подготовка", 0, plan.Operations.Count, null, SourceIdentity: request.SourceIdentity, DestinationIdentity: request.DestinationIdentity, TemporaryOwned: false);
         string? temporary = null;
@@ -48,7 +51,7 @@ public sealed class SyncExecutor(StateStore store)
             await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
             var payloads = await PayloadSources.PrepareAsync(plan, work, options, progress, token).ConfigureAwait(false);
             if (payloads.Staged) await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
-            var history = new OperationHistory(plan, options, store.DirectoryPath);
+            var history = new OperationHistory(plan, options, store.DirectoryPath, runId);
             if (transfer.Next != null) await PreparePackageAsync().ConfigureAwait(false);
             var lastProgress = Environment.TickCount64;
             foreach (var operation in plan.Operations)
@@ -131,8 +134,8 @@ public sealed class SyncExecutor(StateStore store)
             CheckContext();
             var (a, b) = await new ComparisonService().ScanPairAsync(request, progress, token).ConfigureAwait(false);
             // Replanning must be empty. Otherwise do not advance the confirmed baseline.
-            if (new SyncPlanner().Build(request, a, b).Operations.Count != 0) throw new IOException("Папки изменились до завершения проверки. Сверьте их повторно; база не обновлена.");
-            var state = new ConfirmedState(plan.Fingerprint, a, b, DateTimeOffset.UtcNow);
+            if (new SyncPlanner().BuildScanned(request, a, b).Operations.Count != 0) throw new IOException("Папки изменились до завершения проверки. Сверьте их повторно; база не обновлена.");
+            var state = new ConfirmedState(plan.Fingerprint, a, b, DateTimeOffset.UtcNow, runId);
             await store.SaveAsync(request.PairId, state, token).ConfigureAwait(false);
             await StateStore.AtomicJsonAsync(journalPath, journal with { Stage = "Завершено", TemporaryPath = null }, CancellationToken.None).ConfigureAwait(false);
             ArchiveJournal(journalPath);

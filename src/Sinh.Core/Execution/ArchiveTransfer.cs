@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Sinh.Core;
@@ -39,7 +38,7 @@ internal sealed class ArchiveTransfer
         if (pending.Count == 0) return null;
         token.ThrowIfCancellationRequested();
         checkContext();
-        var available = settings?.AvailableBytes ?? FreeBytes;
+        var available = settings?.AvailableBytes ?? StorageSpace.AvailableBytes;
         var local = available(work);
         var target = available(destinationRoot);
         // Keep room for the archive and all of the expanded files, even for an all-new batch.
@@ -110,21 +109,6 @@ internal sealed class ArchiveTransfer
                 progress?.Report(new("Упаковка файлов", operation.RelativePath));
         }
     }
-
-    private static long? FreeBytes(string path)
-    {
-        try
-        {
-            if (!OperatingSystem.IsWindows()) return new DriveInfo(path).AvailableFreeSpace;
-            var folder = Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
-            return GetDiskFreeSpaceEx(folder, out var free, out _, out _) ? (long)Math.Min(free, long.MaxValue) : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
-    }
-
-    [DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetDiskFreeSpaceEx(string directory, out ulong available, out ulong total, out ulong free);
 
     internal sealed class Package : IDisposable
     {

@@ -19,7 +19,7 @@ internal static class VerifiedCopy
         IProgress<SyncProgress>? progress, string stage, CancellationToken token, Func<Task>? created)
     {
         PathRules.RejectLinks(target);
-        await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, FileOptions.Asynchronous);
+        await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
         if (created != null) await created().ConfigureAwait(false);
         await TransferAsync(input, output, expected, inputName, speedLimitMiB, progress, stage, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();

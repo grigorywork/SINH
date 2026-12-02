@@ -34,6 +34,7 @@ public sealed record FolderPair
     public bool WatchChanges { get; init; }
     public int IntervalMinutes { get; init; }
     public IReadOnlyList<string> Exclusions { get; init; } = [];
+    public IReadOnlyList<string> IncludedExtensions { get; init; } = [];
     public Guid? UsbId { get; init; }
     public string? UsbRelativePath { get; init; }
     public Guid? SourceVolumeId { get; init; }

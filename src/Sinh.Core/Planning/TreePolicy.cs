@@ -4,21 +4,37 @@ internal static class TreePolicy
 {
     internal static TreeSnapshot WithoutOfficeLocks(TreeSnapshot tree) =>
         tree.Entries.Values.Any(ExclusionRules.IsOfficeLock)
-            ? TreeSnapshot.Create(tree.Root, tree.Entries.Values.Where(e => !ExclusionRules.IsOfficeLock(e)), tree.SkippedPaths, tree.LinkPaths)
+            ? TreeSnapshot.Create(tree.Root, tree.Entries.Values.Where(e => !ExclusionRules.IsOfficeLock(e)), tree.SkippedPaths, tree.LinkPaths, tree.FilteredFiles)
             : tree;
 
-    internal static (TreeSnapshot A, TreeSnapshot B) ProtectLinks(TreeSnapshot a, TreeSnapshot b)
+    internal static TreeSnapshot FilterTypes(TreeSnapshot tree, IReadOnlySet<string> types)
     {
+        var filtered = tree.Entries.Values.Where(e => !e.Directory && !types.Contains(Path.GetExtension(e.RelativePath)))
+            .Select(e => e.RelativePath).ToHashSet(StringComparer.Ordinal);
+        return filtered.Count == 0 ? tree : TreeSnapshot.Create(tree.Root, tree.Entries.Values.Where(e => !filtered.Contains(e.RelativePath)),
+            (tree.SkippedPaths ?? []).Concat(filtered), tree.LinkPaths, (tree.FilteredFiles ?? []).Concat(filtered));
+    }
+
+    internal static (TreeSnapshot A, TreeSnapshot B) ProtectUnavailablePaths(TreeSnapshot a, TreeSnapshot b)
+    {
+        if (a.LinkPaths is not { Count: > 0 } && b.LinkPaths is not { Count: > 0 } &&
+            a.FilteredFiles is not { Count: > 0 } && b.FilteredFiles is not { Count: > 0 }) return (a, b);
         var links = (a.LinkPaths ?? []).Concat(b.LinkPaths ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (links.Length == 0) return (a, b);
-        var protectedPaths = links.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var protectedPaths = links.Concat(a.FilteredFiles ?? []).Concat(b.FilteredFiles ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (protectedPaths.Count == 0) return (a, b);
         bool IsProtected(string path)
         {
             for (var current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
                 if (protectedPaths.Contains(current)) return true;
             return false;
         }
-        TreeSnapshot Filter(TreeSnapshot tree) => TreeSnapshot.Create(tree.Root, tree.Entries.Values.Where(e => !IsProtected(e.RelativePath)), (tree.SkippedPaths ?? []).Concat(links), links);
+        TreeSnapshot Filter(TreeSnapshot tree)
+        {
+            var skipped = (tree.SkippedPaths ?? []).Concat(protectedPaths).Distinct(StringComparer.Ordinal).ToArray();
+            if (!tree.Entries.Keys.Any(IsProtected))
+                return tree with { SkippedPaths = Array.AsReadOnly(skipped), LinkPaths = Array.AsReadOnly(links) };
+            return TreeSnapshot.Create(tree.Root, tree.Entries.Values.Where(e => !IsProtected(e.RelativePath)), skipped, links, tree.FilteredFiles);
+        }
         return (Filter(a), Filter(b));
     }
     internal static HashSet<string> ProtectedParents(params TreeSnapshot[] trees)

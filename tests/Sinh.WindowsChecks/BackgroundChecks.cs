@@ -39,7 +39,7 @@ internal static class BackgroundChecks
         await scheduler.PollAsync();
         Require(calls == 2, "Connect-only profile missed reconnection");
 
-        pair = pair with { AutoOnConnect = false, WatchChanges = true };
+        pair = pair with { AutoOnConnect = false, WatchChanges = true, IncludedExtensions = [".xlsx"] };
         await store.UpdateAsync(s => s with { Pairs = [pair] });
         clock.Advance(TimeSpan.FromSeconds(5));
         await scheduler.PollAsync();
@@ -47,11 +47,12 @@ internal static class BackgroundChecks
         Directory.CreateDirectory(Path.Combine(source, "ignored"));
         await File.WriteAllTextAsync(Path.Combine(source, "ignored", "result.txt"), "excluded");
         await File.WriteAllTextAsync(Path.Combine(data, "state.json"), "service data");
+        await File.WriteAllTextAsync(Path.Combine(source, "outside-scope.txt"), "not an Excel file");
         await File.WriteAllTextAsync(Path.Combine(destination, ".sinh-" + Guid.NewGuid().ToString("N") + ".tmp"), "own temporary file");
         await Task.Delay(250);
         clock.Advance(TimeSpan.FromSeconds(35));
         await scheduler.PollAsync();
-        Require(calls == 2, "Ignored path or application writes triggered a background scan");
+        Require(calls == 2, "Ignored path, file type or application writes triggered a background scan");
 
         var saved = Path.Combine(source, "saved.xlsx");
         await File.WriteAllTextAsync(saved, "saved");
@@ -74,7 +75,7 @@ internal static class BackgroundChecks
         await scheduler.PollAsync();
         Require(clock.Timer.Period == Timeout.InfiniteTimeSpan, "Pausing all pairs left the timer armed");
         await VerifyUnchangedRunAsync(root, source, destination, saved);
-        Console.WriteLine("PASS idle scheduler, USB reconnect, watcher debounce/exclusions and control scan; unchanged run leaves state and journal alone");
+        Console.WriteLine("PASS idle scheduler, USB reconnect, watcher debounce, exclusions, file types and control scan; unchanged run leaves state and journal alone");
     }
 
     private static async Task VerifyUnchangedRunAsync(string root, string source, string destination, string saved)

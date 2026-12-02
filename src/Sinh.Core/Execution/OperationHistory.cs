@@ -1,7 +1,7 @@
 namespace Sinh.Core;
 
 /// <summary>Optional old versions and mandatory recovery copies for destructive steps that still feed later copies.</summary>
-internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, string dataDirectory)
+internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, string dataDirectory, Guid runId)
 {
     private readonly HistoryStore history = new(dataDirectory);
     private readonly HashSet<(string? Root, string? Path)> sources = options.History ? [] : plan.Operations
@@ -14,7 +14,7 @@ internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, 
         var safety = !options.History && sources.Contains((operation.Root, operation.RelativePath));
         if (!options.History && !safety) return;
         var identity = operation.Root == plan.Source.Root ? plan.Request.SourceIdentity : plan.Request.DestinationIdentity;
-        var entry = await history.ArchiveAsync(plan.Request.PairId, target, old, options.HistoryLimitBytes, token, identity, safety).ConfigureAwait(false);
+        var entry = await history.ArchiveAsync(plan.Request.PairId, target, old, options.HistoryLimitBytes, token, identity, safety, runId).ConfigureAwait(false);
         if (safety) safetyCopies.Add(entry);
     }
 

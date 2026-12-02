@@ -129,8 +129,10 @@ public sealed class SettingsStore : IDisposable
             prior.TryGetValue(p.Id, out var old);
             if (ReferenceEquals(p, old)) return p;
             var exclusions = old != null && ReferenceEquals(p.Exclusions, old.Exclusions) ? old.Exclusions : Array.AsReadOnly((p.Exclusions ?? []).Where(e => e != null).ToArray());
+            var included = old != null && ReferenceEquals(p.IncludedExtensions, old.IncludedExtensions)
+                ? old.IncludedExtensions : Array.AsReadOnly((p.IncludedExtensions ?? []).ToArray());
             var valid = !string.IsNullOrWhiteSpace(p.Source) && !string.IsNullOrWhiteSpace(p.Destination);
-            return p with { Name = string.IsNullOrWhiteSpace(p.Name) ? "Новая пара" : p.Name, Source = p.Source ?? "", Destination = p.Destination ?? "", Exclusions = exclusions, IntervalMinutes = Math.Clamp(p.IntervalMinutes, 0, 10080), Paused = p.Paused || !valid, ApprovedRoots = valid ? p.ApprovedRoots : null };
+            return p with { Name = string.IsNullOrWhiteSpace(p.Name) ? "Новая пара" : p.Name, Source = p.Source ?? "", Destination = p.Destination ?? "", Exclusions = exclusions, IncludedExtensions = included, IntervalMinutes = Math.Clamp(p.IntervalMinutes, 0, 10080), Paused = p.Paused || !valid, ApprovedRoots = valid ? p.ApprovedRoots : null };
         }).ToArray();
         return Array.AsReadOnly(result);
     }

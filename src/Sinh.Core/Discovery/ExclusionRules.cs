@@ -10,6 +10,7 @@ public sealed class ExclusionRules(IEnumerable<string>? patterns)
     public bool Matches(string relative)
     {
         if (SyncScope.IsInternalTemporaryName(relative)) return true;
+        if (patterns.Length == 0) return false;
         var normalized = relative.Replace(Path.DirectorySeparatorChar, '/'); var name = Path.GetFileName(relative);
         return patterns.Any(p => FileSystemName.MatchesSimpleExpression(p, normalized, true) || FileSystemName.MatchesSimpleExpression(p, name, true));
     }

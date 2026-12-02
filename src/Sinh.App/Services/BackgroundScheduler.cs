@@ -141,7 +141,7 @@ internal sealed class BackgroundScheduler : IDisposable
                         if (!pair.WatchChanges || now >= schedule.NextWatchAttempt)
                         {
                             try { SetWatchers(schedule, schedule.Resolved, pair.WatchChanges); }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
                             {
                                 schedule.NextWatchAttempt = now + FolderProbeInterval;
                                 System.Diagnostics.Debug.WriteLine("SITHI watcher: " + ex.Message);
@@ -180,42 +180,55 @@ internal sealed class BackgroundScheduler : IDisposable
 
     private void SetWatchers(Schedule schedule, FolderPair pair, bool enabled)
     {
-        var key = enabled ? pair.Source + "\n" + pair.Destination + "\n" + string.Join('\n', pair.Exclusions) : null;
+        var key = enabled ? pair.Source + "\n" + pair.Destination + "\n" + string.Join('\n', pair.Exclusions) + "\n|\n" + string.Join('\n', pair.IncludedExtensions) : null;
         if (schedule.WatchKey == key) return;
         schedule.Dispose();
         if (!enabled) return;
         var request = SyncScope.ExcludeInternalDirectory(new(pair.Id, pair.Source, pair.Destination, Exclusions: pair.Exclusions.ToArray()), dataDirectory);
         var exclusions = new ExclusionRules(request.Exclusions);
+        var types = FileTypeFilter.Normalize(pair.IncludedExtensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        void Watch(string path, NotifyFilters notify, bool filterFiles)
+        {
+            var watcher = new FileSystemWatcher(path)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = notify,
+                InternalBufferSize = 16384
+            };
+            schedule.Watchers.Add(watcher);
+            void MarkDirty()
+            {
+                if (!disposed) Interlocked.Exchange(ref schedule.DirtyAt, clock.GetTimestamp());
+            }
+            void Signal(string fullPath)
+            {
+                if (filterFiles && !types.Contains(Path.GetExtension(fullPath))) return;
+                // The watcher already reports paths under its root.
+                if (!exclusions.MatchesPathOrParent(Path.GetRelativePath(path, fullPath))) MarkDirty();
+            }
+            watcher.Changed += (_, e) => Signal(e.FullPath);
+            watcher.Created += (_, e) => Signal(e.FullPath);
+            watcher.Deleted += (_, e) => Signal(e.FullPath);
+            watcher.Renamed += (_, e) => { Signal(e.OldFullPath); Signal(e.FullPath); };
+            watcher.Error += (_, e) =>
+            {
+                if (e.GetException() is not InternalBufferOverflowException) Interlocked.Exchange(ref schedule.WatchFailed, 1);
+                MarkDirty();
+            };
+            watcher.EnableRaisingEvents = true;
+        }
+
         try
         {
+            const NotifyFilters fileEvents = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size;
             foreach (var path in new[] { pair.Source, pair.Destination })
             {
-                var watcher = new FileSystemWatcher(path)
+                if (types.Count == 0) Watch(path, fileEvents | NotifyFilters.DirectoryName, false);
+                else
                 {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                    InternalBufferSize = 16384
-                };
-                schedule.Watchers.Add(watcher);
-                void MarkDirty()
-                {
-                    if (!disposed) Interlocked.Exchange(ref schedule.DirtyAt, clock.GetTimestamp());
+                    Watch(path, fileEvents, true);
+                    Watch(path, NotifyFilters.DirectoryName, false);
                 }
-                void Signal(string fullPath)
-                {
-                    // File notifications already use the watcher's path spelling. Keep this handler free of disk queries.
-                    if (!exclusions.MatchesPathOrParent(Path.GetRelativePath(path, fullPath))) MarkDirty();
-                }
-                watcher.Changed += (_, e) => Signal(e.FullPath);
-                watcher.Created += (_, e) => Signal(e.FullPath);
-                watcher.Deleted += (_, e) => Signal(e.FullPath);
-                watcher.Renamed += (_, e) => { Signal(e.OldFullPath); Signal(e.FullPath); };
-                watcher.Error += (_, e) =>
-                {
-                    if (e.GetException() is not InternalBufferOverflowException) Interlocked.Exchange(ref schedule.WatchFailed, 1);
-                    MarkDirty();
-                };
-                watcher.EnableRaisingEvents = true;
             }
             schedule.WatchKey = key;
         }
@@ -223,6 +236,31 @@ internal sealed class BackgroundScheduler : IDisposable
         {
             schedule.Dispose();
             throw;
+        }
+    }
+
+    internal async Task ReleaseDriveWatchersAsync(string drive)
+    {
+        var deadline = Environment.TickCount64 + 3000;
+        while (Interlocked.CompareExchange(ref polling, 1, 0) != 0)
+        {
+            if (disposed || Environment.TickCount64 >= deadline)
+                throw new IOException("Дождитесь завершения проверки носителей и повторите извлечение.");
+            await Task.Delay(30).ConfigureAwait(false);
+        }
+        try
+        {
+            foreach (var schedule in schedules.Values)
+            {
+                if (!schedule.Watchers.Any(w => string.Equals(Path.GetPathRoot(w.Path), drive, StringComparison.OrdinalIgnoreCase))) continue;
+                schedule.Dispose();
+                schedule.NextProbe = DateTimeOffset.MinValue;
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref polling, 0);
+            if (disposed) ReleaseWatchers();
         }
     }
 

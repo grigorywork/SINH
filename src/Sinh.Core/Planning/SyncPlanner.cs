@@ -5,11 +5,29 @@ namespace Sinh.Core;
 
 public sealed class SyncPlanner
 {
-    public static string Fingerprint(SyncRequest r) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', r.SourceIdentity ?? Path.GetFullPath(r.Source), r.DestinationIdentity ?? Path.GetFullPath(r.Destination), r.Mode, r.AllowDeletes, string.Join('\n', r.Exclusions ?? [])))));
+    public static string Fingerprint(SyncRequest r)
+    {
+        var scope = string.Join('\n', r.SourceIdentity ?? Path.GetFullPath(r.Source), r.DestinationIdentity ?? Path.GetFullPath(r.Destination),
+            r.Mode, r.AllowDeletes, string.Join('\n', r.Exclusions ?? []));
+        if (r.IncludedExtensions is { Length: > 0 })
+            scope = "file-types\n" + string.Join(',', FileTypeFilter.Normalize(r.IncludedExtensions)) + "\n" + scope;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)));
+    }
+
     public SyncPlan Build(SyncRequest request, TreeSnapshot a, TreeSnapshot b, ConfirmedState? baseline = null)
     {
         PathRules.ValidatePair(a.Root, b.Root);
-        (a, b) = TreePolicy.ProtectLinks(a, b);
+        if (FileTypeFilter.Create(request.IncludedExtensions) is { } types)
+        {
+            a = TreePolicy.FilterTypes(a, types);
+            b = TreePolicy.FilterTypes(b, types);
+        }
+        (a, b) = TreePolicy.ProtectUnavailablePaths(a, b);
+        return BuildScanned(request, a, b, baseline);
+    }
+
+    internal SyncPlan BuildScanned(SyncRequest request, TreeSnapshot a, TreeSnapshot b, ConfirmedState? baseline = null)
+    {
         var fingerprint = Fingerprint(request);
         if (baseline?.Fingerprint != fingerprint) baseline = null;
         if (baseline != null)

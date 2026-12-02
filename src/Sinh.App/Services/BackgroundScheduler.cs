@@ -124,36 +124,13 @@ internal sealed class BackgroundScheduler : IDisposable
                     }
                     if (schedule.Resolved == null && !watcherFailed && now < schedule.NextProbe) continue;
                     if (intervalDue || eventDue || watcherFailed || now >= schedule.NextProbe)
-                    {
-                        var previous = schedule.Resolved;
-                        if (pair.SourceVolumeId != null || pair.UsbId != null) mounts ??= WindowsVolumes.Mounts();
-                        var resolved = WindowsVolumes.Resolve(pair, mounts);
-                        schedule.Resolved = resolved != null && Directory.Exists(resolved.Source) && Directory.Exists(resolved.Destination) ? resolved : null;
-                        schedule.NextProbe = now + (pair.AutoOnConnect ? PollInterval : FolderProbeInterval);
-                        if (schedule.Resolved == null)
-                        {
-                            schedule.ConnectionPending = false;
-                            schedule.Dispose();
-                            continue;
-                        }
-                        if (pair.AutoOnConnect && (previous?.Source != schedule.Resolved.Source || previous.Destination != schedule.Resolved.Destination))
-                            schedule.ConnectionPending = true;
-                        if (!pair.WatchChanges || now >= schedule.NextWatchAttempt)
-                        {
-                            try { SetWatchers(schedule, schedule.Resolved, pair.WatchChanges); }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
-                            {
-                                schedule.NextWatchAttempt = now + FolderProbeInterval;
-                                System.Diagnostics.Debug.WriteLine("SITHI watcher: " + ex.Message);
-                            }
-                        }
-                    }
+                        ProbeFolders(pair, schedule, now, ref mounts);
 
                     var connected = pair.AutoOnConnect && schedule.ConnectionPending;
-                    if (schedule.Resolved == null || (!connected && !intervalDue && !eventDue)) continue;
+                    if (schedule.Resolved is not { } resolved || (!connected && !intervalDue && !eventDue)) continue;
                     // Keep a newer notification if one arrived while the folders were being probed.
                     Interlocked.CompareExchange(ref schedule.DirtyAt, 0, dirtyAt);
-                    if (await run(schedule.Resolved).ConfigureAwait(false))
+                    if (await run(resolved).ConfigureAwait(false))
                     {
                         schedule.LastAttempt = clock.GetUtcNow();
                         schedule.ConnectionPending = false;
@@ -175,6 +152,32 @@ internal sealed class BackgroundScheduler : IDisposable
         {
             Volatile.Write(ref polling, 0);
             if (disposed) ReleaseWatchers();
+        }
+    }
+
+    private void ProbeFolders(FolderPair pair, Schedule schedule, DateTimeOffset now, ref IReadOnlyDictionary<Guid, string>? mounts)
+    {
+        var previous = schedule.Resolved;
+        if (pair.SourceVolumeId != null || pair.UsbId != null) mounts ??= WindowsVolumes.Mounts();
+        var resolved = WindowsVolumes.Resolve(pair, mounts);
+        schedule.Resolved = resolved != null && Directory.Exists(resolved.Source) && Directory.Exists(resolved.Destination) ? resolved : null;
+        schedule.NextProbe = now + (pair.AutoOnConnect ? PollInterval : FolderProbeInterval);
+        if (schedule.Resolved is not { } available)
+        {
+            schedule.ConnectionPending = false;
+            schedule.Dispose();
+            return;
+        }
+
+        if (pair.AutoOnConnect && (previous?.Source != available.Source || previous.Destination != available.Destination))
+            schedule.ConnectionPending = true;
+        if (pair.WatchChanges && now < schedule.NextWatchAttempt) return;
+
+        try { SetWatchers(schedule, available, pair.WatchChanges); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            schedule.NextWatchAttempt = now + FolderProbeInterval;
+            System.Diagnostics.Debug.WriteLine("SITHI watcher: " + ex.Message);
         }
     }
 

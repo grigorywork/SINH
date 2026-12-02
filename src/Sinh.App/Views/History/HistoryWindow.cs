@@ -22,7 +22,7 @@ public sealed class HistoryWindow : Window
     private readonly CancellationTokenSource cancellation = new();
     public HistoryWindow(FolderPair pair, long limit)
     {
-        this.pair = pair; this.limit = limit; Title = "SINH — история файлов"; Width = 960; Height = 600; MinWidth = 600; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        this.pair = pair; this.limit = limit; Title = "SITHI — история файлов"; Width = 960; Height = 600; MinWidth = 600; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var grid = new Grid { Margin = new Thickness(24) }; grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); grid.RowDefinitions.Add(new()); grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); Content = grid;
         status.Text = Localizer.Format("HistoryIntro", pair.Name, limit / 1048576); grid.Children.Add(status);
         table.Columns.Add(new DataGridTextColumn { Header = "Дата", Binding = new Binding("CreatedAt") { StringFormat = "g" }, Width = 160 }); table.Columns.Add(new DataGridTextColumn { Header = "Исходный путь", Binding = new Binding("OriginalPath"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) }); table.Columns.Add(new DataGridTextColumn { Header = "Байт", Binding = new Binding("Version.Length"), Width = 100 }); Grid.SetRow(table, 1); grid.Children.Add(table);
@@ -35,7 +35,7 @@ public sealed class HistoryWindow : Window
         {
             if (table.SelectedItem is not HistoryRow row || !restore.IsEnabled) return;
             var selected = row.Entry;
-            if (MessageBox.Show(this, Localizer.T("Безвозвратно удалить выбранную архивную версию?") + "\n" + row.OriginalPath, "SINH", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(this, Localizer.T("Безвозвратно удалить выбранную архивную версию?") + "\n" + row.OriginalPath, "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
             restore.IsEnabled = remove.IsEnabled = false;
             try { await history.DeleteAsync(selected, cancellation.Token); await LoadAsync(); }
             catch (OperationCanceledException) { }
@@ -50,7 +50,7 @@ public sealed class HistoryWindow : Window
             try
             {
                 var target = await Task.Run(() => HistoryTarget.Resolve(selected, pair));
-                if (MessageBox.Show(this, Localizer.T("Восстановить файл?") + "\n" + target.DisplayPath + "\n" + Localizer.T("Текущая версия, если есть, попадёт в историю."), "SINH", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+                if (MessageBox.Show(this, Localizer.T("Восстановить файл?") + "\n" + target.DisplayPath + "\n" + Localizer.T("Текущая версия, если есть, попадёт в историю."), "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
                 await Task.Run(() => history.RestoreAsync(target.Entry, [target.Root], limit, cancellation.Token, target.Available));
                 status.Text = Localizer.T("Версия восстановлена. Перед следующей синхронизацией сверка обнаружит это изменение."); await LoadAsync();
             }

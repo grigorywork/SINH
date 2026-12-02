@@ -12,9 +12,9 @@ public sealed class GlassWindow : Window
     public Appearance? Result { get; private set; }
     public GlassWindow(Appearance original)
     {
-        Title = "SINH — редактор стекла"; Width = 540; Height = 630; MinWidth = 430; MinHeight = 500; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "SITHI — редактор стекла"; Width = 540; Height = 630; MinWidth = 430; MinHeight = 500; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var p = new StackPanel { Margin = new Thickness(24) }; Content = new ScrollViewer { Content = p };
-        var preview = new Border { Height = 100, CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 0, 12), Child = new TextBlock { Text = "SINH · Пример текста", Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 20 } }; p.Children.Add(preview);
+        var preview = new Border { Height = 100, CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 0, 12), Child = new TextBlock { Text = "SITHI · Пример текста", Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 20 } }; p.Children.Add(preview);
         p.Children.Add(new TextBlock { Text = "Windows 11: системный Mica при доступном GPU. Windows 10, слабый GPU или недоступный эффект: лёгкая градиентная поверхность. Текст не размывается.", TextWrapping = TextWrapping.Wrap });
         Slider SliderField(string label, double value)
         { p.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 14, 0, 5) }); var s = new Slider { Minimum = 0, Maximum = 100, Value = value, MinHeight = 40, TickFrequency = 1, IsSnapToTickEnabled = true }; System.Windows.Automation.AutomationProperties.SetName(s, label); p.Children.Add(s); return s; }

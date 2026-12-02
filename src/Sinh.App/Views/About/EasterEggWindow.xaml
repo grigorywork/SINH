@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Sinh.App.EasterEggWindow" Title="SINH · MSS9LN" Width="480" Height="430" MinWidth="340" MinHeight="340" WindowStartupLocation="CenterOwner">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Sinh.App.EasterEggWindow" Title="SITHI · MSS9LN" Width="480" Height="430" MinWidth="340" MinHeight="340" WindowStartupLocation="CenterOwner">
   <Grid Margin="24">
     <Grid.RowDefinitions>
       <RowDefinition/>
@@ -6,7 +6,7 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <Viewbox Margin="12" Stretch="Uniform" AutomationProperties.Name="Два зеркальных элемента SINH">
+    <Viewbox Margin="12" Stretch="Uniform" AutomationProperties.Name="Два зеркальных элемента SITHI">
       <Canvas Width="400" Height="240">
         <Canvas x:Name="Mirrors" Width="400" Height="240" RenderTransformOrigin="0.5,0.5">
           <Canvas.RenderTransform>
@@ -29,7 +29,7 @@
       </Canvas>
     </Viewbox>
     <TextBlock Grid.Row="1" Text="MSS9LN" FontSize="{DynamicResource DeveloperHeroFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-    <TextBlock Grid.Row="2" Text="Два отражения. Одна SINH." Margin="0,10,0,20" HorizontalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+    <TextBlock Grid.Row="2" Text="Два отражения. Одна SITHI." Margin="0,10,0,20" HorizontalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
     <Button Grid.Row="3" Content="Закрыть" HorizontalAlignment="Center" Click="CloseClick" IsDefault="True"/>
   </Grid>
 </Window>

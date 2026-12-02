@@ -29,6 +29,14 @@ internal sealed class Localizer : INotifyPropertyChanged
     }
     public event PropertyChangedEventHandler? PropertyChanged;
     internal static string T(string russian) => Current.Language == "en" && English.TryGetValue(russian, out var english) ? english : russian;
+    internal static string FileSize(long bytes)
+    {
+        var units = Current.Language == "en" ? new[] { "B", "KiB", "MiB", "GiB", "TiB" } : new[] { "Б", "КиБ", "МиБ", "ГиБ", "ТиБ" };
+        var unit = 0;
+        var size = (double)bytes;
+        while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
+        return size.ToString(unit == 0 ? "N0" : "0.##") + " " + units[unit];
+    }
     internal static string Error(Exception error)
     {
         var message = error.Message;
@@ -52,9 +60,9 @@ internal sealed class Localizer : INotifyPropertyChanged
             "ProgressBytes" => english ? "{0:N1} / {1:N1} MiB" : "{0:N1} / {1:N1} МиБ",
             "ProgressScan" => english ? "Read: {0:N1} MiB" : "Прочитано: {0:N1} МиБ",
             "ProgressOperations" => english ? "{0:N0} / {1:N0} operations" : "{0:N0} / {1:N0} операций",
-            "PlanSummary" => english ? "Operations: {0} · Deletions: {1} · Copy: {2:F1} MiB · Conflicts: {3}\nSource: {4}\nDestination: {5}" : "Операций: {0} · Удалений: {1} · Копирование: {2:F1} МиБ · Конфликтов: {3}\nИсточник: {4}\nНазначение: {5}",
+            "PlanSummary" => english ? "Operations: {0} · Deletions: {1} · Copy: {2} · Conflicts: {3}\nSource ({6}): {4}\nDestination ({7}): {5}" : "Операций: {0} · Удалений: {1} · Копирование: {2} · Конфликтов: {3}\nИсточник ({6}): {4}\nНазначение ({7}): {5}",
             "ImportSummary" => english ? "Replace settings? Profiles: {0}; unavailable or invalid paths: {1}. All profiles will be paused; automatic runs and deletions disabled. Current settings will be backed up." : "Заменить настройки? Пар: {0}; недоступных или недопустимых путей: {1}. Все пары будут на паузе; автоматика и удаления выключены. Текущие настройки сохранятся отдельной копией.",
-            "About" => "SINH {0}",
+            "About" => "SITHI {0}",
             "HistoryIntro" => english ? "History for “{0}” · shared limit {1} MiB. Stored on this computer. Versions are kept until manually deleted." : "История пары «{0}» · лимит всей истории {1} МиБ. Хранится на этом компьютере. Версии сохраняются до удаления вручную.",
             _ => T(key)
         };

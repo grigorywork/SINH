@@ -52,6 +52,20 @@ internal static class PresentationChecks
         var detailed = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;
         Require(detailed > compact + 20 && ReferenceEquals(profiles, store.Current.Pairs) && ReferenceEquals(group, model.Pairs[0].FolderGroup) && group.Expanded, "Density did not shrink rows or changed profiles/expansion");
         await store.UpdateAsync(s => s with { CompactPairs = true }); await Layout(window); Program.Capture(window, "folders-compact-expanded");
+        Require(window.Title == "SITHI" && typeof(Sinh.App.App).Assembly.GetName().Name == "SITHI" &&
+            Path.GetFileName(Sinh.App.App.DataDirectory) == "SINH" && NativeIdentity.AppId == "SINH.FolderSync.Desktop",
+            "Product rename lost its display name or compatibility identity");
+        model.Pairs[0].SetSizes(1024, 2048);
+        await store.UpdateAsync(s => s with { MiniPairs = true }); await Layout(window);
+        var mini = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]);
+        var miniCheck = Program.Children<CheckBox>(mini).Single();
+        Require(model.List.Mini && mini.ActualHeight < compact && miniCheck.ActualHeight >= 40 &&
+            Program.Children<TextBlock>(mini).Any(t => t.Text == model.Pairs[0].Sizes) &&
+            System.Windows.Automation.AutomationProperties.GetHelpText((DependencyObject)miniCheck.Parent).Contains(pairs[0].Source),
+            "Mini density clipped controls, paths, or sizes");
+        using (var recreated = new MainViewModel(store)) Require(recreated.List.Mini, "Mini preference lost on reconstruction");
+        Program.Capture(window, "folders-mini-expanded");
+        await store.UpdateAsync(s => s with { MiniPairs = false }); await Layout(window);
         group.Expanded = false; Require(model.Selected == null, "Collapsing a group left hidden deletion target selected");
         model.Pairs[0].Status = "Ошибка";
         Require(group.Summary.Contains(Localizer.Format("GroupErrors", 1)), "Collapsed group hides errors");

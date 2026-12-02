@@ -9,7 +9,7 @@ public sealed class DirectionWindow : Window
     public bool UseDestination { get; private set; }
     public DirectionWindow(UsbSide side = UsbSide.Destination)
     {
-        Title = "SINH — выбрать направление"; Width = 620; Height = 320; MinWidth = 480; MinHeight = 280; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "SITHI — выбрать направление"; Width = 620; Height = 320; MinWidth = 480; MinHeight = 280; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var p = new StackPanel { Margin = new Thickness(24) }; Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var heading = new TextBlock { Text = "В копии обнаружены изменения", TextWrapping = TextWrapping.Wrap }; heading.SetResourceReference(TextBlock.FontSizeProperty, "SectionFontSize"); p.Children.Add(heading);
         p.Children.Add(new TextBlock { Text = "Выберите источник изменений. Далее — план синхронизации.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 24) });

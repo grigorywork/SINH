@@ -111,6 +111,9 @@ public sealed class SettingsStore : IDisposable
             Pairs = FreezePairs(x.Pairs, previous),
             MaxParallelFiles = 1, // This release applies operations sequentially.
             SpeedLimitMiB = Math.Clamp(x.SpeedLimitMiB, 0, 10240),
+            MiniPairs = x.CompactPairs && x.MiniPairs,
+            ArchiveMinimumFiles = Math.Clamp(x.ArchiveMinimumFiles, 1, 1000000),
+            ArchiveMinimumMiB = Math.Clamp(x.ArchiveMinimumMiB, 1, 1048576),
             ScanMinutes = Math.Clamp(x.ScanMinutes, 1, 1440),
             LogDays = Math.Clamp(x.LogDays, 1, 3650),
             ConfigurationBackupDays = x.ConfigurationBackupDays is 0 or 1 or 3 or 10 or 30 ? x.ConfigurationBackupDays : 0,

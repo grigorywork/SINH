@@ -53,6 +53,7 @@ internal sealed class SyncCoordinator : IDisposable
             var baseline = await Task.Run(() => stateStore.LoadAsync(request.PairId, cts.Token));
             stage = "Сравнение";
             var plan = await Task.Run(() => new ComparisonService().CompareAsync(request, baseline, progress, cts.Token));
+            pair.SetSizes(plan.SourceBytes, plan.DestinationBytes);
             pair.SetStatus("ChangeCount", plan.Operations.Count); model.Status = "Сравнение завершено. Пользовательские файлы не изменялись.";
             if (!apply) { CancelableDialog.Show(new PlanWindow(plan, false, resolved.Source, resolved.Destination), System.Windows.Application.Current.MainWindow, cts.Token); return true; }
             var reversed = false;
@@ -81,7 +82,8 @@ internal sealed class SyncCoordinator : IDisposable
             Func<bool> mounted = () => WindowsVolumes.ContextMatches(resolved);
             var limits = await Task.Run(() => plan.Operations.Select(o => o.Root).Distinct(StringComparer.OrdinalIgnoreCase).Select(WindowsVolumes.GetLimits).ToArray());
             var maxBytes = limits.Length > 0 ? limits.Min(l => l.MaxFileBytes) : long.MaxValue; var maxName = limits.Length > 0 ? limits.Min(l => l.MaxComponentLength) : int.MaxValue;
-            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, new(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB, mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly)), progress, cts.Token));
+            var archive = settings.ArchiveSmallFiles ? new ArchiveTransferOptions(settings.ArchiveMinimumFiles, settings.ArchiveMinimumMiB * 1048576L) : null;
+            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, new(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB, mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive), progress, cts.Token));
             if (reversed) await stateStore.SaveAsync(request.PairId, new(SyncPlanner.Fingerprint(request), state.Destination, state.Source, state.ConfirmedAt), cts.Token);
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = SyncPlanner.Fingerprint(request) } : p).ToArray() });
             model.SetStatus("SyncCompleted", plan.Operations.Count);

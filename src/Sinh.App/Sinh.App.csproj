@@ -3,7 +3,7 @@
   <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting>
   <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/mirror.ico</ApplicationIcon>
-  <AssemblyName>SINH</AssemblyName><RootNamespace>Sinh.App</RootNamespace>
+  <AssemblyName>SITHI</AssemblyName><RootNamespace>Sinh.App</RootNamespace>
   <PublishSingleFile>true</PublishSingleFile><SelfContained>true</SelfContained>
   <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   <RuntimeIdentifier>win-x64</RuntimeIdentifier><PublishTrimmed>false</PublishTrimmed>

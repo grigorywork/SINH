@@ -57,7 +57,7 @@ internal sealed class BackgroundScheduler : IDisposable
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        { System.Diagnostics.Debug.WriteLine("SINH scheduler: " + ex.Message); }
+        { System.Diagnostics.Debug.WriteLine("SITHI scheduler: " + ex.Message); }
         catch (OperationCanceledException) when (disposed) { }
         finally { if (disposed) { foreach (var schedule in schedules.Values) schedule.Dispose(); schedules.Clear(); } Interlocked.Exchange(ref polling, 0); }
     }

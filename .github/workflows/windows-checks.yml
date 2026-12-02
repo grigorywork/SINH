@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['src/**', 'tests/**', '*.props', '*.json', '*.sln', '.github/workflows/windows-checks.yml']
+  pull_request:
+    paths: ['src/**', 'tests/**', 'scripts/**', '*.props', '*.json', '*.sln', '.github/workflows/windows-checks.yml']
 permissions:
   contents: read
 jobs:
@@ -18,6 +20,29 @@ jobs:
       - name: Engine and WPF validation on Windows
         shell: pwsh
         run: ./scripts/Check-Windows.ps1
+      - name: Measure direct and packed document transfers
+        shell: pwsh
+        run: dotnet run --no-build --project tests/Sinh.Checks -c Release -- --benchmark artifacts/windows-validation/performance.json
+      - name: Verify the portable package and launch SITHI
+        shell: pwsh
+        run: |
+          ./scripts/Publish-Portable.ps1
+          $zip = Get-ChildItem 'artifacts/SITHI-*-win-x64-portable.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'SITHI portable package not found.' }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'sithi-portable-smoke'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked
+          $process = Start-Process -FilePath (Join-Path $unpacked 'SITHI.exe') -PassThru
+          try {
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Milliseconds 500
+              $process.Refresh()
+              if ($process.HasExited) { throw 'SITHI exited before opening its window.' }
+              if ($process.MainWindowHandle -ne 0 -and $process.MainWindowTitle -eq 'SITHI') { break }
+            }
+            if ($process.MainWindowTitle -ne 'SITHI') { throw "Unexpected window title: $($process.MainWindowTitle)" }
+            if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'SITHI did not exit normally.' }
+            Get-FileHash (Join-Path $unpacked 'SITHI.exe') | ConvertTo-Json | Set-Content artifacts/windows-validation/portable.json
+          } finally { if (-not $process.HasExited) { $process.Kill() } }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

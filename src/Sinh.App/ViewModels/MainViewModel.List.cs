@@ -10,7 +10,8 @@ public sealed partial class MainViewModel
     public AsyncCommand Remove { get; }
     private async Task ChangeViewAsync(bool grouping)
     {
-        await Store.UpdateAsync(s => grouping ? s with { GroupPairs = !s.GroupPairs } : s with { CompactPairs = !s.CompactPairs });
+        await Store.UpdateAsync(s => grouping ? s with { GroupPairs = !s.GroupPairs } : s with
+        { CompactPairs = !s.MiniPairs, MiniPairs = s.CompactPairs && !s.MiniPairs });
         Load(Store.Current);
     }
     private async Task RemoveSelectedAsync()

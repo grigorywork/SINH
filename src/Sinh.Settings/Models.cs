@@ -48,6 +48,7 @@ public sealed record AppSettings
     public int SchemaVersion { get; init; } = CurrentSchema;
     public Appearance Appearance { get; init; } = new();
     public bool CompactPairs { get; init; } = true;
+    public bool MiniPairs { get; init; }
     public bool GroupPairs { get; init; } = true;
     public IReadOnlyList<FolderPair> Pairs { get; init; } = [];
     public bool AutoStart { get; init; }
@@ -58,6 +59,9 @@ public sealed record AppSettings
     public bool NotifyConflict { get; init; } = true;
     public int MaxParallelFiles { get; init; } = 1;
     public int SpeedLimitMiB { get; init; }
+    public bool ArchiveSmallFiles { get; init; } = true;
+    public int ArchiveMinimumFiles { get; init; } = 300;
+    public int ArchiveMinimumMiB { get; init; } = 8;
     public int ScanMinutes { get; init; } = 10;
     public int LogDays { get; init; } = 30;
     public int ConfigurationBackupDays { get; init; }

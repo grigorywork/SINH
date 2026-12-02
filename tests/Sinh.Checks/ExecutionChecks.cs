@@ -22,6 +22,58 @@ internal static class ExecutionChecks
             await File.WriteAllTextAsync(Path.Combine(b, "f"), "edited after comparison"); var failed = false; try { await new SyncExecutor(new(data)).ApplyAsync(plan); } catch (IOException) { failed = true; }
             require(failed && await File.ReadAllTextAsync(Path.Combine(b, "f")) == "edited after comparison", "Stale plan applied"); require(await new StateStore(data).LoadAsync(request.PairId) == null, "Failed run advanced baseline");
         });
+        await check("open shared Office document copies saved revisions and ignores changing lock files", async () =>
+        {
+            var (a, b, data) = Roots();
+            var source = Path.Combine(a, "work.xlsx");
+            var target = Path.Combine(b, "work.xlsx");
+            await File.WriteAllTextAsync(source, "saved");
+            var request = new SyncRequest(Guid.NewGuid(), a, b);
+            var store = new StateStore(data);
+            var comparison = new ComparisonService();
+            var executor = new SyncExecutor(store);
+            await using var editor = new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            var plan = await comparison.CompareAsync(request);
+            await File.WriteAllTextAsync(Path.Combine(a, "~$work.xlsx"), "open");
+            var state = await executor.ApplyAsync(plan);
+            require(await File.ReadAllTextAsync(target) == "saved" && !File.Exists(Path.Combine(b, "~$work.xlsx")), "Open document or Office lock copy failed");
+            editor.SetLength(0);
+            await editor.WriteAsync("later save"u8.ToArray());
+            editor.Flush(true);
+            await executor.ApplyAsync(await comparison.CompareAsync(request, state));
+            require(await File.ReadAllTextAsync(target) == "later save" && editor.CanWrite, "Saved changes were not copied while editor remained open");
+        });
+        await check("exclusive Office lock leaves the last destination revision intact", async () =>
+        {
+            var (a, b, data) = Roots();
+            var source = Path.Combine(a, "work.docx");
+            var target = Path.Combine(b, "work.docx");
+            await File.WriteAllTextAsync(source, "new");
+            await File.WriteAllTextAsync(target, "old");
+            var request = new SyncRequest(Guid.NewGuid(), a, b);
+            var plan = await new ComparisonService().CompareAsync(request);
+            var store = new StateStore(data);
+            await using var editor = new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            IOException? failure = null;
+            try { await new SyncExecutor(store).ApplyAsync(plan); }
+            catch (IOException ex) { failure = ex; }
+            require(failure != null && await File.ReadAllTextAsync(target) == "old" && await store.LoadAsync(request.PairId) == null, "Exclusive lock did not stop safely");
+            if (OperatingSystem.IsWindows()) require(failure!.Message.Contains("заблокировала чтение") && failure.Message.Contains(source), "Sharing violation missing clear diagnostic");
+        });
+        await check("plan calculates recursive directory and file sizes with exclusions", async () =>
+        {
+            var (a, b, _) = Roots();
+            Directory.CreateDirectory(Path.Combine(a, "new", "nested"));
+            Directory.CreateDirectory(Path.Combine(b, "old", "nested"));
+            await File.WriteAllBytesAsync(Path.Combine(a, "new", "nested", "good.xlsx"), new byte[1234]);
+            await File.WriteAllBytesAsync(Path.Combine(a, "new", "excluded.bin"), new byte[3333]);
+            await File.WriteAllBytesAsync(Path.Combine(b, "old", "nested", "good.pdf"), new byte[4321]);
+            var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b, SyncMode.Mirror, true, ["*.bin"]));
+            require(plan.SourceBytes == 1234 && plan.DestinationBytes == 4321 && plan.CopyBytes == 1234, "Pair or copy totals are wrong");
+            require(plan.Operations.Where(o => o.Kind == OperationKind.CreateDirectory).Count(o => o.DisplayBytes == 1234) == 2 &&
+                plan.Operations.Where(o => o.Kind == OperationKind.DeleteDirectory).Count(o => o.DisplayBytes == 4321) == 2 &&
+                plan.Operations.Single(o => o.Kind == OperationKind.DeleteFile).DisplayBytes == 4321, "Recursive folder sizes or deleted file size are wrong");
+        });
         await check("cancel during large copy preserves original", async () =>
         {
             var (a, b, data) = Roots(); var ap = Path.Combine(a, "large.bin"); await File.WriteAllBytesAsync(ap, new byte[8 * 1024 * 1024]); await File.WriteAllTextAsync(Path.Combine(b, "large.bin"), "old"); var r = new SyncRequest(Guid.NewGuid(), a, b); var plan = await new ComparisonService().CompareAsync(r);

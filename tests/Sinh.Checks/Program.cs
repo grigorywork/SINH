@@ -123,6 +123,7 @@ try
     });
     await ComparisonChecks.Run(Check, Require, temp);
     await ExecutionChecks.Run(Check, Require, temp);
+    await ArchiveChecks.Run(Check, Require, temp);
     await TwoWayChecks.Run(Check, Require, temp);
     await BoundaryChecks.Run(Check, Require, temp);
     await PolicyAndFaultChecks.Run(Check, Require, temp);

@@ -1,4 +1,3 @@
-using System.IO.Enumeration;
 using System.Security.Cryptography;
 
 namespace Sinh.Core;
@@ -23,11 +22,15 @@ public sealed class TreeScanner
                 cancellationToken.ThrowIfCancellationRequested();
                 var relative = Path.GetRelativePath(root, full);
                 if (rules.Matches(relative)) { skipped.Add(relative); continue; }
-                var attributes = File.GetAttributes(full);
+                var officeLock = ExclusionRules.IsOfficeLockName(relative);
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(full); }
+                catch (FileNotFoundException) when (officeLock) { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped.Add(relative); links.Add(relative); continue; }
+                var isDirectory = (attributes & FileAttributes.Directory) != 0;
+                if (!isDirectory && officeLock) { skipped.Add(relative); continue; }
                 PathRules.RejectLinks(full);
                 if (!names.Add(relative)) throw new IOException("Имена отличаются только регистром в одном каталоге; автоматическое применение заблокировано: " + relative);
-                var isDirectory = (attributes & FileAttributes.Directory) != 0;
                 Entry entry;
                 if (isDirectory) { entry = new(relative, true, 0, "", System.IO.Directory.GetLastWriteTimeUtc(full)); pending.Push(full); }
                 else { entry = await ReadFileAsync(full, relative, cancellationToken).ConfigureAwait(false); bytes += entry.Length; }
@@ -42,11 +45,12 @@ public sealed class TreeScanner
     public static async Task<Entry> ReadFileAsync(string path, string relative, CancellationToken cancellationToken = default)
     {
         PathRules.RejectLinks(path);
-        var before = new FileInfo(path); var length = before.Length; var time = before.LastWriteTimeUtc;
-        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var hash = Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken).ConfigureAwait(false));
-        var after = new FileInfo(path);
-        if (input.Length != length || after.Length != length || after.LastWriteTimeUtc != time) throw new IOException("Файл изменился во время чтения: " + path);
-        return new(relative, false, length, hash, time);
+        await using var input = SharedFile.Open(path);
+        var before = SharedFile.Version(input);
+        string hash;
+        try { hash = Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken).ConfigureAwait(false)); }
+        catch (IOException ex) when (SharedFile.IsLocked(ex)) { throw SharedFile.Locked(path, ex); }
+        SharedFile.VerifyVersion(path, input, before);
+        return new(relative, false, before.Length, hash, before.WriteTime);
     }
 }

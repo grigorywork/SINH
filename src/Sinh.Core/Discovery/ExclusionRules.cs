@@ -4,6 +4,7 @@ namespace Sinh.Core;
 
 public sealed class ExclusionRules(IEnumerable<string>? patterns)
 {
+    internal static bool IsOfficeLockName(string path) => Path.GetFileName(path).StartsWith("~$", StringComparison.Ordinal);
     private readonly string[] patterns = (patterns ?? []).Select(p => p.Replace('\\', '/')).ToArray();
     public bool Matches(string relative)
     {

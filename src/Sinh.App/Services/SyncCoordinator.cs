@@ -6,13 +6,14 @@ namespace Sinh.App;
 internal sealed class SyncCoordinator : IDisposable
 {
     private readonly MainViewModel model;
-    private readonly StateStore stateStore = new(App.DataDirectory);
+    private readonly StateStore stateStore;
     private TaskCompletionSource completion = Completed();
     public Task Completion => completion.Task;
     private static TaskCompletionSource Completed() { var source = new TaskCompletionSource(); source.SetResult(); return source; }
     private CancellationTokenSource? cancellation;
-    public SyncCoordinator(MainViewModel model)
+    public SyncCoordinator(MainViewModel model, StateStore? stateStore = null)
     {
+        this.stateStore = stateStore ?? new(App.DataDirectory);
         this.model = model; model.RunPair = (pair, apply) => RunAsync(pair, apply); model.CancelRun = () => cancellation?.Cancel(); model.RefreshCommands();
         model.Store.Changed += SettingsChanged;
     }
@@ -56,6 +57,14 @@ internal sealed class SyncCoordinator : IDisposable
             pair.SetSizes(plan.SourceBytes, plan.DestinationBytes);
             pair.SetStatus("ChangeCount", plan.Operations.Count); model.Status = "Сравнение завершено. Пользовательские файлы не изменялись.";
             if (!apply) { CancelableDialog.Show(new PlanWindow(plan, false, resolved.Source, resolved.Destination), System.Windows.Application.Current.MainWindow, cts.Token); return true; }
+            if (automatic && baseline != null && baseline.Fingerprint == plan.Fingerprint &&
+                plan.Operations.Count == 0 && plan.Conflicts.Count == 0 && !plan.DestinationChanged &&
+                plan.Source.SameScan(baseline.Source) && plan.Destination.SameScan(baseline.Destination))
+            {
+                pair.Status = "Готово";
+                model.SetStatus("Изменений нет.");
+                return true;
+            }
             var reversed = false;
             if (plan.DestinationChanged && request.Mode != SyncMode.TwoWay)
             {

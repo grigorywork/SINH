@@ -26,7 +26,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private TaskCompletionSource? batchCompletion;
     public bool BatchActive => Volatile.Read(ref batchActive);
     public Task BatchCompletion => batchCompletion?.Task ?? Task.CompletedTask;
-    public string SyncCaption => Localizer.Format("SyncSelection", Pairs.Count(p => !p.Pair.Paused));
+    public int SyncSelectionCount => Pairs.Count(p => !p.Pair.Paused);
+    public string SyncCaption => Localizer.Format("SyncSelection", SyncSelectionCount);
     public void RequestStop() { stopBatch = true; CancelRun?.Invoke(); }
     private bool busy;
     public bool Busy { get => Volatile.Read(ref busy); set { Set(ref busy, value); RefreshCommands(); } }
@@ -97,7 +98,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         List.Rebuild();
         Selected = Pairs.FirstOrDefault(p => p.Pair.Id == id) ?? Pairs.FirstOrDefault(p => !List.Grouped || !p.FolderGroup.IsGroup);
         if (List.Grouped && Selected?.FolderGroup is { IsGroup: true, Expanded: false }) Selected = null;
-        Raise(nameof(SyncCaption)); RefreshCommands();
+        Raise(nameof(SyncSelectionCount)); Raise(nameof(SyncCaption)); RefreshCommands();
     }
     private bool? ShowModal(Window window)
     {

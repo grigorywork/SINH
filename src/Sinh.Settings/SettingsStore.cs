@@ -61,11 +61,13 @@ public sealed class SettingsStore : IDisposable
     });
     public Task UpdateAsync(Func<AppSettings, AppSettings> update)
     {
-        // Even small synchronous filesystem operations execute on a worker, never on the WPF caller.
         lock (pendingLock)
         {
             pending.RemoveAll(t => t.IsCompleted);
-            var task = Task.Run(() => UpdateCoreAsync(update));
+            // Queue saves in submission order, including when the previous save failed.
+            var previous = pending.Count == 0 ? Task.CompletedTask : pending[^1];
+            var task = previous.ContinueWith(_ => UpdateCoreAsync(update), CancellationToken.None,
+                TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
             pending.Add(task);
             return task;
         }

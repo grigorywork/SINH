@@ -29,34 +29,42 @@ internal sealed class SyncCoordinator : IDisposable
             if (model.ActivePairId is { } id && model.Store.Current.Pairs.FirstOrDefault(p => p.Id == id)?.Paused == true) cancellation?.Cancel();
         });
     }
-    internal async Task<bool> RunAutomaticAsync(Sinh.Settings.FolderPair resolved)
+    internal async Task<bool> RunAutomaticAsync(Sinh.Settings.FolderPair scheduled)
     {
         if (model.Busy || model.BatchActive || model.DialogOpen) return false;
-        var pair = model.Pairs.FirstOrDefault(p => p.Pair.Id == resolved.Id);
-        if (pair == null || pair.Pair.Paused) return false;
-        await RunAsync(pair, true, true); return true;
+        var pair = model.Pairs.FirstOrDefault(p => p.Pair.Id == scheduled.Id);
+        if (pair == null || !BackgroundScheduler.IsEnabled(scheduled) ||
+            !ReferenceEquals(scheduled, model.Store.Current.Pairs.FirstOrDefault(p => p.Id == scheduled.Id))) return false;
+        await RunAsync(pair, true, scheduled);
+        return true;
     }
-    private async Task<bool> RunAsync(PairViewModel pair, bool apply, bool automatic = false)
+    private async Task<bool> RunAsync(PairViewModel pair, bool apply, Sinh.Settings.FolderPair? scheduled = null)
     {
         if (model.Busy || model.DialogOpen) return false;
+        var automatic = scheduled != null;
         using var cts = new CancellationTokenSource(); cancellation = cts; completion = new(TaskCreationOptions.RunContinuationsAsynchronously); model.ActivePairId = pair.Pair.Id; model.Busy = true;
         Sinh.Settings.FolderPair? configured = null, resolved = null;
         var stage = "Подключение папок";
         try
         {
             pair.Status = "Сравнение…";
-            configured = model.Store.Current.Pairs.FirstOrDefault(p => p.Id == pair.Pair.Id);
+            configured = scheduled ?? model.Store.Current.Pairs.FirstOrDefault(p => p.Id == pair.Pair.Id);
             if (configured == null || (apply && configured.Paused)) { pair.Status = "На паузе"; return false; }
             resolved = await Task.Run(() => WindowsVolumes.Resolve(configured));
             if (resolved == null) throw new System.IO.IOException("Настроенный носитель отключён.");
             await Task.Run(() => PairBoundaries.Validate(resolved, model.Store.Current.Pairs));
             pair.SetResolvedPaths(resolved.Source, resolved.Destination);
             var request = await Task.Run(() => SyncScope.ExcludeInternalDirectory(new SyncRequest(resolved.Id, PathRules.StableRoot(resolved.Source), PathRules.StableRoot(resolved.Destination), (SyncMode)(int)resolved.Mode, resolved.AllowDeletes, resolved.Exclusions.ToArray(), SourceIdentity: WindowsVolumes.StableSource(resolved), DestinationIdentity: WindowsVolumes.StableDestination(resolved), IncludedExtensions: resolved.IncludedExtensions.ToArray()), stateStore.DirectoryPath));
-            if (automatic && resolved.ApprovedRoots != SyncPlanner.Fingerprint(request)) { pair.Status = "Нужен ручной запуск после изменения настроек"; return false; }
+            var fingerprint = SyncPlanner.Fingerprint(request);
+            if (automatic && resolved.ApprovedRoots != fingerprint) { pair.Status = "Нужен ручной запуск после изменения настроек"; return false; }
             await Task.Run(() => new SyncExecutor(stateStore).RecoverAsync(contextAvailable: j => WindowsVolumes.CanRecover(j, model.Store.Current.Pairs)));
             model.ReportProgress(new("Сравнение…", ""));
             var progress = new Progress<SyncProgress>(model.ReportProgress);
             var baseline = await Task.Run(() => stateStore.LoadAsync(request.PairId, cts.Token));
+            // Older versions saved a reverse baseline briefly before putting it back in the approved direction.
+            if (baseline != null && baseline.Fingerprint != fingerprint && resolved.ApprovedRoots == fingerprint &&
+                request.Mode != SyncMode.TwoWay && baseline.Fingerprint == SyncPlanner.Fingerprint(request.ReverseDirection()))
+                baseline = baseline with { Fingerprint = fingerprint, Source = baseline.Destination, Destination = baseline.Source };
             stage = "Сравнение";
             var plan = await Task.Run(() => new ComparisonService().CompareAsync(request, baseline, progress, cts.Token));
             pair.SetSizes(plan.SourceBytes, plan.DestinationBytes);
@@ -85,7 +93,7 @@ internal sealed class SyncCoordinator : IDisposable
                 if (direction.UseDestination)
                 {
                     reversed = true;
-                    var reverse = request with { Source = request.Destination, Destination = request.Source, SourceIdentity = request.DestinationIdentity, DestinationIdentity = request.SourceIdentity };
+                    var reverse = request.ReverseDirection();
                     plan = await Task.Run(() => new ComparisonService().CompareAsync(reverse, progress: progress, cancellationToken: cts.Token));
                 }
             }
@@ -103,9 +111,10 @@ internal sealed class SyncCoordinator : IDisposable
             var limits = await Task.Run(() => plan.Operations.Select(o => o.Root).Distinct(StringComparer.OrdinalIgnoreCase).Select(WindowsVolumes.GetLimits).ToArray());
             var maxBytes = limits.Length > 0 ? limits.Min(l => l.MaxFileBytes) : long.MaxValue; var maxName = limits.Length > 0 ? limits.Min(l => l.MaxComponentLength) : int.MaxValue;
             var archive = settings.ArchiveSmallFiles ? new ArchiveTransferOptions(settings.ArchiveMinimumFiles, settings.ArchiveMinimumMiB * 1048576L) : null;
-            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, new(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB, mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive), progress, cts.Token));
-            if (reversed) await stateStore.SaveAsync(request.PairId, state with { Fingerprint = SyncPlanner.Fingerprint(request), Source = state.Destination, Destination = state.Source }, cts.Token);
-            await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = SyncPlanner.Fingerprint(request) } : p).ToArray() });
+            var options = new ExecutionOptions(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB,
+                mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive) { ReverseBaseline = reversed };
+            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, options, progress, cts.Token));
+            await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = fingerprint } : p).ToArray() });
             try
             {
                 if (plan.Operations.Count > 0) await Task.Run(async () =>

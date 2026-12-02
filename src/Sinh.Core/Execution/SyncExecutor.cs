@@ -1,6 +1,10 @@
 namespace Sinh.Core;
 
-public sealed record ExecutionOptions(bool History = true, long HistoryLimitBytes = 4L * 1024 * 1024 * 1024, int SpeedLimitMiB = 0, Func<bool>? ContextAvailable = null, long MaxFileBytes = long.MaxValue, int MaxComponentLength = int.MaxValue, bool DestinationReadOnly = false, ArchiveTransferOptions? Archive = null);
+public sealed record ExecutionOptions(bool History = true, long HistoryLimitBytes = 4L * 1024 * 1024 * 1024, int SpeedLimitMiB = 0, Func<bool>? ContextAvailable = null, long MaxFileBytes = long.MaxValue, int MaxComponentLength = int.MaxValue, bool DestinationReadOnly = false, ArchiveTransferOptions? Archive = null)
+{
+    // Preserve the profile's original direction after applying a temporarily reversed plan.
+    public bool ReverseBaseline { get; init; }
+}
 
 public sealed class SyncExecutor
 {
@@ -25,11 +29,13 @@ public sealed class SyncExecutor
         void CheckContext() { if (options.ContextAvailable?.Invoke() == false) throw new IOException("Носитель отключён или на его месте появился другой диск. Операция остановлена."); }
         CheckContext();
         ValidatePlan(plan, options);
-        var lockDir = Path.Combine(store.DirectoryPath, "locks"); Directory.CreateDirectory(lockDir);
-        await using var lease = new FileStream(Path.Combine(lockDir, request.PairId.ToString("N") + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var runId = Guid.NewGuid(); var run = runId.ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run); Directory.CreateDirectory(work);
+        await using var lease = store.OpenPairLease(request.PairId);
+        var runId = Guid.NewGuid(); var run = runId.ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run);
         var journalPath = Path.Combine(store.DirectoryPath, "journal", "active", run + ".json");
-        var journal = new JournalState(request.PairId, request.Source, request.Destination, "Подготовка", 0, plan.Operations.Count, null, SourceIdentity: request.SourceIdentity, DestinationIdentity: request.DestinationIdentity, TemporaryOwned: false);
+        var journal = new JournalState(request.PairId, request.Source, request.Destination, "Подготовка", 0,
+            plan.Operations.Count, null, SourceIdentity: request.SourceIdentity, DestinationIdentity: request.DestinationIdentity,
+            TemporaryOwned: false) { WorkOwned = true };
+        var workCleaned = false;
         string? temporary = null;
         var temporaryOwned = false;
         var transfer = new ArchiveTransfer(plan, options.Archive);
@@ -47,6 +53,7 @@ public sealed class SyncExecutor
         try
         {
             await StateStore.AtomicJsonAsync(journalPath, journal, token).ConfigureAwait(false);
+            Directory.CreateDirectory(work);
             await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
             var payloads = await PayloadSources.PrepareAsync(plan, work, options, progress, token).ConfigureAwait(false);
             if (payloads.Staged) await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
@@ -134,10 +141,14 @@ public sealed class SyncExecutor
             var (a, b) = await new ComparisonService().ScanPairAsync(request, progress, token).ConfigureAwait(false);
             // Replanning must be empty. Otherwise do not advance the confirmed baseline.
             if (new SyncPlanner().BuildScanned(request, a, b).Operations.Count != 0) throw new IOException("Папки изменились до завершения проверки. Сверьте их повторно; база не обновлена.");
-            var state = new ConfirmedState(plan.Fingerprint, a, b, DateTimeOffset.UtcNow, runId);
+            var confirmedAt = DateTimeOffset.UtcNow;
+            var state = options.ReverseBaseline
+                ? new ConfirmedState(SyncPlanner.Fingerprint(request.ReverseDirection()), b, a, confirmedAt, runId)
+                : new ConfirmedState(plan.Fingerprint, a, b, confirmedAt, runId);
             await store.SaveAsync(request.PairId, state, token).ConfigureAwait(false);
             await StateStore.AtomicJsonAsync(journalPath, journal with { Stage = "Завершено", TemporaryPath = null }, CancellationToken.None).ConfigureAwait(false);
-            journalRecovery.Archive(journalPath);
+            workCleaned = journalRecovery.TryRemoveOwnedWork(work);
+            if (workCleaned) journalRecovery.Archive(journalPath);
             await history.CompleteAsync(token, journalRecovery.AddWarning).ConfigureAwait(false);
             return state;
         }
@@ -159,7 +170,7 @@ public sealed class SyncExecutor
                 if (temporaryOwned && temporary != null) Clean(temporary, () => File.Delete(temporary));
                 if (journal.PackageOwned && journal.PackagePath is { } path) Clean(path, () => File.Delete(path));
             }
-            if (Directory.Exists(work)) Clean(work, () => Directory.Delete(work, true));
+            if (!workCleaned) journalRecovery.TryRemoveOwnedWork(work);
         }
     }
     private void ValidatePlan(SyncPlan plan, ExecutionOptions options)

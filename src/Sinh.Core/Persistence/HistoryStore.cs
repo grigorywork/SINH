@@ -63,6 +63,7 @@ public sealed class HistoryStore(string dataDirectory)
         if (!PathRules.Contains(Root, entry.ArchivePath)) throw new IOException("Версия вне области истории.");
         var root = allowedRoots.FirstOrDefault(r => PathRules.Contains(r, entry.OriginalPath));
         if (root == null) throw new IOException("Исходная папка этой версии больше не входит в текущую пару.");
+        await using var lease = new StateStore(dataDirectory).OpenPairLease(entry.PairId);
         PathRules.Root(root); PathRules.RejectLinks(entry.ArchivePath); PathRules.RejectLinks(entry.OriginalPath);
         var parent = Path.GetDirectoryName(entry.OriginalPath)!;
         Directory.CreateDirectory(parent);

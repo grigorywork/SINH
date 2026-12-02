@@ -95,6 +95,37 @@ try
         catch (IOException) { }
         Require(store.Current.NotifySuccess, "Unpersisted state published");
     });
+    await Check("queued settings are saved in submission order even after a failure", async () =>
+    {
+        var path = Path.Combine(temp, "ordered.json");
+        using var store = new SettingsStore(path);
+        var observed = new List<bool>();
+        store.Changed += (_, settings) => observed.Add(settings.ShowPlanBeforeSync);
+        ThreadPool.GetMinThreads(out var minWorkers, out var minIo);
+        ThreadPool.GetMaxThreads(out var maxWorkers, out var maxIo);
+        try
+        {
+            Require(ThreadPool.SetMinThreads(1, minIo) && ThreadPool.SetMaxThreads(1, maxIo), "Could not configure one worker for the ordering test");
+            await Task.Run(async () =>
+            {
+                var first = store.UpdateAsync(s => s with { ShowPlanBeforeSync = true });
+                var failed = store.UpdateAsync(_ => throw new IOException("Intentional queued write failure"));
+                var last = store.UpdateAsync(s => s with { ShowPlanBeforeSync = false });
+                try { await failed; throw new Exception("Queued failure was not reported"); }
+                catch (IOException ex) when (ex.Message == "Intentional queued write failure") { }
+                await Task.WhenAll(first, last);
+            });
+        }
+        finally
+        {
+            ThreadPool.SetMaxThreads(maxWorkers, maxIo);
+            ThreadPool.SetMinThreads(minWorkers, minIo);
+        }
+        using var reloaded = new SettingsStore(path);
+        await reloaded.LoadAsync();
+        Require(observed.SequenceEqual(new[] { true, false }) && !reloaded.Current.ShowPlanBeforeSync,
+            "Queued settings were saved out of order or a failed predecessor blocked a later save");
+    });
     await Check("folder groups use common destination and stable volume identity without disk access", () =>
     {
         var volume = Guid.NewGuid();

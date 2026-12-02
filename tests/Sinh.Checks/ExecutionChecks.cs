@@ -16,6 +16,30 @@ internal static class ExecutionChecks
             var baseline = await store.LoadAsync(request.PairId); require(baseline != null, "Missing baseline"); require((await new ComparisonService().CompareAsync(request, baseline)).Operations.Count == 0, "Repeat not idempotent");
             var history = new HistoryStore(data); var versions = await history.ListAsync(request.PairId); require(versions.Count == 1, "Old version not archived"); await history.RestoreAsync(versions[0], [a, b], 1L << 30); require(await File.ReadAllTextAsync(Path.Combine(b, "🌊.txt")) == "old", "Restore mismatch"); require((await history.ListAsync(request.PairId)).Count == 2, "Restore overwrote current version without archive");
         });
+        await check("a reversed application atomically saves the approved baseline orientation", async () =>
+        {
+            var (a, b, data) = Roots();
+            var aFile = Path.Combine(a, "report.txt");
+            var bFile = Path.Combine(b, "report.txt");
+            var request = new SyncRequest(Guid.NewGuid(), a, b, SourceIdentity: "test:A", DestinationIdentity: "test:B");
+            var comparison = new ComparisonService();
+            var store = new StateStore(data);
+            var executor = new SyncExecutor(store);
+            await File.WriteAllTextAsync(aFile, "initial saved version");
+            var original = await executor.ApplyAsync(await comparison.CompareAsync(request));
+            await File.WriteAllTextAsync(bFile, "edit from B");
+            require((await comparison.CompareAsync(request, original)).DestinationChanged, "Initial B edit was not detected");
+
+            var reversePlan = await comparison.CompareAsync(request.ReverseDirection());
+            var reversedRun = await executor.ApplyAsync(reversePlan, new() { ReverseBaseline = true });
+            var persisted = await store.LoadAsync(request.PairId);
+            require(await File.ReadAllTextAsync(aFile) == "edit from B" && persisted != null && persisted.Fingerprint == original.Fingerprint &&
+                persisted.Source.Root == original.Source.Root && persisted.Destination.Root == original.Destination.Root &&
+                persisted.RunId == reversedRun.RunId, "Applying B-to-A saved an intermediate reversed baseline");
+
+            await File.WriteAllTextAsync(bFile, "new edit from B");
+            require((await comparison.CompareAsync(request, persisted)).DestinationChanged, "A subsequent change on B was not protected");
+        });
         await check("stale plan rejected before mutation", async () =>
         {
             var (a, b, data) = Roots(); await File.WriteAllTextAsync(Path.Combine(a, "f"), "new"); await File.WriteAllTextAsync(Path.Combine(b, "f"), "old"); var request = new SyncRequest(Guid.NewGuid(), a, b); var plan = await new ComparisonService().CompareAsync(request);

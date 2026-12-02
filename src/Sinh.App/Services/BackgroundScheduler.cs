@@ -58,7 +58,7 @@ internal sealed class BackgroundScheduler : IDisposable
         StartTimer();
     }
 
-    private static bool IsEnabled(FolderPair pair) =>
+    internal static bool IsEnabled(FolderPair pair) =>
         !pair.Paused && pair.ApprovedRoots != null && (pair.AutoOnConnect || pair.WatchChanges || pair.IntervalMinutes > 0);
 
     private void SettingsChanged(object? sender, AppSettings settings) => StartTimer();
@@ -129,10 +129,11 @@ internal sealed class BackgroundScheduler : IDisposable
                         ProbeFolders(pair, schedule, now, ref mounts);
 
                     var connected = pair.AutoOnConnect && schedule.ConnectionPending;
-                    if (schedule.Resolved is not { } resolved || (!connected && !intervalDue && !eventDue)) continue;
+                    if (schedule.Resolved == null || (!connected && !intervalDue && !eventDue)) continue;
+                    if (disposed || !ReferenceEquals(pair, store.Current.Pairs.FirstOrDefault(p => p.Id == pair.Id))) continue;
                     // Keep a newer notification if one arrived while the folders were being probed.
                     Interlocked.CompareExchange(ref schedule.DirtyAt, 0, dirtyAt);
-                    if (await run(resolved).ConfigureAwait(false))
+                    if (await run(pair).ConfigureAwait(false))
                     {
                         schedule.LastAttempt = clock.GetUtcNow();
                         schedule.ConnectionPending = false;

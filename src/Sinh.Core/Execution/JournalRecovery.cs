@@ -2,7 +2,10 @@ using System.Text.Json;
 
 namespace Sinh.Core;
 
-public sealed record JournalState(Guid PairId, string Source, string Destination, string Stage, int Completed, int Total, string? TemporaryPath, string? Error = null, string? SourceIdentity = null, string? DestinationIdentity = null, bool TemporaryOwned = true, string? CurrentPath = null, string? PackagePath = null, bool PackageOwned = false);
+public sealed record JournalState(Guid PairId, string Source, string Destination, string Stage, int Completed, int Total, string? TemporaryPath, string? Error = null, string? SourceIdentity = null, string? DestinationIdentity = null, bool TemporaryOwned = true, string? CurrentPath = null, string? PackagePath = null, bool PackageOwned = false)
+{
+    public bool WorkOwned { get; init; }
+}
 
 internal sealed class JournalRecovery(StateStore store)
 {
@@ -14,6 +17,41 @@ internal sealed class JournalRecovery(StateStore store)
     {
         var folder = Path.Combine(store.DirectoryPath, "journal", "completed"); Directory.CreateDirectory(folder); File.Move(path, Path.Combine(folder, Path.GetFileName(path)), true);
     }
+
+    internal bool TryRemoveOwnedWork(string work)
+    {
+        try { RemoveOwnedWork(work); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AddWarning(ex.Message);
+            return false;
+        }
+    }
+
+    private static void RemoveOwnedWork(string work)
+    {
+        PathRules.RejectLinks(work);
+        if (!Directory.Exists(work)) return;
+        foreach (var file in Directory.EnumerateFiles(work))
+        {
+            var name = Path.GetFileName(file);
+            if (name != ArchiveTransfer.LocalName &&
+                !(Path.GetExtension(name) == ".data" && Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out _))) continue;
+            PathRules.RejectLinks(file);
+            File.Delete(file);
+        }
+        if (!Directory.EnumerateFileSystemEntries(work).Any()) Directory.Delete(work);
+    }
+
+    private static async Task<JournalState> ReadJournalAsync(string path, CancellationToken token)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var journal = await JsonSerializer.DeserializeAsync<JournalState>(stream, StateStore.Json, token).ConfigureAwait(false);
+        if (journal == null || journal.PairId == Guid.Empty || string.IsNullOrEmpty(journal.Source) || string.IsNullOrEmpty(journal.Destination))
+            throw new JsonException("Invalid journal");
+        return journal;
+    }
+
     internal async Task<int> RecoverAsync(CancellationToken token, Func<JournalState, bool>? contextAvailable)
     {
         warnings.Clear(); var folder = Path.Combine(store.DirectoryPath, "journal"); if (!Directory.Exists(folder)) return 0; var count = 0;
@@ -23,17 +61,27 @@ internal sealed class JournalRecovery(StateStore store)
             token.ThrowIfCancellationRequested();
             try
             {
-                JournalState? journal;
-                await using (var stream = File.OpenRead(path)) journal = await JsonSerializer.DeserializeAsync<JournalState>(stream, StateStore.Json, token).ConfigureAwait(false);
-                if (journal == null || journal.PairId == Guid.Empty || string.IsNullOrEmpty(journal.Source) || string.IsNullOrEmpty(journal.Destination)) throw new JsonException("Invalid journal");
-                if (journal.Stage is "Завершено" or "Восстановлено") { Archive(path); continue; }
+                var pairId = (await ReadJournalAsync(path, token).ConfigureAwait(false)).PairId;
+                await using var lease = store.OpenPairLease(pairId);
+                if (!File.Exists(path)) continue;
+                var journal = await ReadJournalAsync(path, token).ConfigureAwait(false);
+                if (journal.PairId != pairId) throw new JsonException("Journal pair changed during recovery");
+                var settled = journal.Stage is "Завершено" or "Восстановлено";
                 var run = Path.GetFileNameWithoutExtension(path);
-                if (Guid.TryParseExact(run, "N", out _))
+                var validRun = Guid.TryParseExact(run, "N", out _);
+                var work = Path.Combine(store.DirectoryPath, "work", run);
+                if (journal.WorkOwned)
                 {
-                    var local = Path.Combine(store.DirectoryPath, "work", run, ArchiveTransfer.LocalName);
+                    if (!validRun) throw new JsonException("Invalid owned work path");
+                    RemoveOwnedWork(work);
+                }
+                else if (validRun && !settled)
+                {
+                    var local = Path.Combine(work, ArchiveTransfer.LocalName);
                     PathRules.RejectLinks(local);
                     if (File.Exists(local)) File.Delete(local);
                 }
+                if (settled) { Archive(path); continue; }
                 var temps = new[] { journal.TemporaryOwned ? journal.TemporaryPath : null, journal.PackageOwned ? journal.PackagePath : null };
                 var waitingForMedia = false;
                 foreach (var temp in temps.OfType<string>())

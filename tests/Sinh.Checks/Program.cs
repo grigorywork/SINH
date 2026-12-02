@@ -118,7 +118,7 @@ try
         await store.UpdateAsync(s => s with { Pairs = [first, second] }); var profiles = store.Current.Pairs;
         await store.UpdateAsync(s => s with { CompactPairs = false, GroupPairs = false });
         Require(ReferenceEquals(store.Current.Pairs, profiles) && store.Current.Pairs[0].ApprovedRoots == "approved", "View settings changed synchronization profiles");
-        await store.UpdateAsync(s => ProfileList.Remove(s, [first.Id]));
+        await store.RemovePairsAsync([first.Id]);
         Require(store.Current.Pairs.Count == 1 && store.Current.Pairs[0].Id == second.Id, "Removing one profile affected another");
         Require(await File.ReadAllTextAsync(fileA) == "A" && await File.ReadAllTextAsync(fileB) == "B" && await File.ReadAllTextAsync(history) == "history", "Removing a profile deleted files/history");
         using var loaded = new SettingsStore(path); await loaded.LoadAsync(); Require(!loaded.Current.CompactPairs && !loaded.Current.GroupPairs, "View preferences did not persist");

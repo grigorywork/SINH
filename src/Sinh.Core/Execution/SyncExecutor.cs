@@ -2,14 +2,23 @@ namespace Sinh.Core;
 
 public sealed record ExecutionOptions(bool History = true, long HistoryLimitBytes = 4L * 1024 * 1024 * 1024, int SpeedLimitMiB = 0, Func<bool>? ContextAvailable = null, long MaxFileBytes = long.MaxValue, int MaxComponentLength = int.MaxValue, bool DestinationReadOnly = false, ArchiveTransferOptions? Archive = null);
 
-public sealed partial class SyncExecutor
+public sealed class SyncExecutor
 {
     private readonly StateStore store;
+    private readonly JournalRecovery journalRecovery;
 
-    public SyncExecutor(StateStore store) => this.store = store;
+    public SyncExecutor(StateStore store)
+    {
+        this.store = store;
+        journalRecovery = new(store);
+    }
 
-    private readonly List<string> recoveryWarnings = [];
-    public IReadOnlyList<string> RecoveryWarnings => recoveryWarnings.AsReadOnly();
+    public IReadOnlyList<string> RecoveryWarnings => journalRecovery.Warnings;
+    public Task<int> RecoverAsync(CancellationToken token = default, Func<JournalState, bool>? contextAvailable = null) =>
+        journalRecovery.RecoverAsync(token, contextAvailable);
+    public Task PruneCompletedLogsAsync(int days, CancellationToken token = default) =>
+        journalRecovery.PruneCompletedLogsAsync(days, token);
+
     public async Task<ConfirmedState> ApplyAsync(SyncPlan plan, ExecutionOptions? options = null, IProgress<SyncProgress>? progress = null, CancellationToken token = default)
     {
         options ??= new(); var request = plan.Request;
@@ -128,8 +137,8 @@ public sealed partial class SyncExecutor
             var state = new ConfirmedState(plan.Fingerprint, a, b, DateTimeOffset.UtcNow, runId);
             await store.SaveAsync(request.PairId, state, token).ConfigureAwait(false);
             await StateStore.AtomicJsonAsync(journalPath, journal with { Stage = "Завершено", TemporaryPath = null }, CancellationToken.None).ConfigureAwait(false);
-            ArchiveJournal(journalPath);
-            await history.CompleteAsync(token, recoveryWarnings.Add).ConfigureAwait(false);
+            journalRecovery.Archive(journalPath);
+            await history.CompleteAsync(token, journalRecovery.AddWarning).ConfigureAwait(false);
             return state;
         }
         catch (Exception ex)
@@ -143,7 +152,7 @@ public sealed partial class SyncExecutor
             void Clean(string path, Action remove)
             {
                 try { PathRules.RejectLinks(path); remove(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { recoveryWarnings.Add(ex.Message); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { journalRecovery.AddWarning(ex.Message); }
             }
             if (options.ContextAvailable?.Invoke() != false)
             {

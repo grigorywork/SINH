@@ -54,6 +54,11 @@ public sealed class SettingsStore : IDisposable
     }
     public bool HasPendingSaves { get { lock (pendingLock) return pending.Any(t => !t.IsCompleted); } }
     public Task FlushAsync() { lock (pendingLock) return Task.WhenAll(pending.ToArray()); }
+    public Task RemovePairsAsync(IEnumerable<Guid> ids) => UpdateAsync(settings =>
+    {
+        var removed = ids.ToHashSet();
+        return settings with { Pairs = settings.Pairs.Where(pair => !removed.Contains(pair.Id)).ToArray() };
+    });
     public Task UpdateAsync(Func<AppSettings, AppSettings> update)
     {
         // Even small synchronous filesystem operations execute on a worker, never on the WPF caller.

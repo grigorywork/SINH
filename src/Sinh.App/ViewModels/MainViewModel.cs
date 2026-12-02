@@ -21,6 +21,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public AsyncCommand CopyError { get; }
     public Func<PairViewModel, bool, Task<bool>>? RunPair { get; set; }
     public Action? CancelRun { get; set; }
+    internal event Action<int>? SelectionSynchronized;
     private bool batchActive, stopBatch;
     private TaskCompletionSource? batchCompletion;
     public bool BatchActive => Volatile.Read(ref batchActive);
@@ -108,6 +109,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         if (Busy || BatchActive || DialogOpen || RunPair == null) return;
         var selectedIds = Pairs.Where(p => !p.Pair.Paused).Select(p => p.Pair.Id).ToArray();
+        if (selectedIds.Length == 0) return;
+        var completed = 0;
         batchActive = true; stopBatch = false; batchCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously); RefreshCommands();
         try
         {
@@ -117,9 +120,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 var row = Pairs.FirstOrDefault(p => p.Pair.Id == id);
                 if (row == null || Store.Current.Pairs.FirstOrDefault(p => p.Id == id)?.Paused != false) continue;
                 if (!await RunPair(row, true)) break;
+                completed++;
             }
         }
         finally { batchActive = false; batchCompletion.TrySetResult(); RefreshCommands(); }
+        if (!stopBatch && completed == selectedIds.Length)
+        {
+            SetStatus("Всё синхронизировано");
+            SelectionSynchronized?.Invoke(completed);
+        }
     }
     private async Task TogglePairAsync(Guid id)
     {

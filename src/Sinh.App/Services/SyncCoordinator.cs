@@ -16,7 +16,10 @@ internal sealed class SyncCoordinator : IDisposable
         this.stateStore = stateStore ?? new(App.DataDirectory);
         this.model = model; model.RunPair = (pair, apply) => RunAsync(pair, apply); model.CancelRun = () => cancellation?.Cancel(); model.RefreshCommands();
         model.Store.Changed += SettingsChanged;
+        model.SelectionSynchronized += NotifySelectionSynchronized;
     }
+    private static void NotifySelectionSynchronized(int count) =>
+        ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("SynchronizedPairs", count), "success");
     private void SettingsChanged(object? sender, Sinh.Settings.AppSettings settings)
     {
         System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
@@ -97,7 +100,8 @@ internal sealed class SyncCoordinator : IDisposable
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = SyncPlanner.Fingerprint(request) } : p).ToArray() });
             model.SetStatus("SyncCompleted", plan.Operations.Count);
             pair.Status = "Готово";
-            if (plan.Operations.Count > 0) ((App)System.Windows.Application.Current).Notify("Готово", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
+            if (automatic && plan.Operations.Count > 0)
+                ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
             return true;
         }
         catch (OperationCanceledException) { pair.Status = pair.Pair.Paused ? "На паузе" : "Остановлено"; model.Status = "Операция отменена."; }
@@ -111,5 +115,12 @@ internal sealed class SyncCoordinator : IDisposable
         finally { cancellation = null; model.ActivePairId = null; model.Busy = false; completion.TrySetResult(); }
         return false;
     }
-    public void Dispose() { model.Store.Changed -= SettingsChanged; cancellation?.Cancel(); model.RunPair = null; model.CancelRun = null; }
+    public void Dispose()
+    {
+        model.Store.Changed -= SettingsChanged;
+        model.SelectionSynchronized -= NotifySelectionSynchronized;
+        cancellation?.Cancel();
+        model.RunPair = null;
+        model.CancelRun = null;
+    }
 }

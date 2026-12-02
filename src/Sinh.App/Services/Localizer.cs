@@ -55,6 +55,7 @@ internal sealed class Localizer : INotifyPropertyChanged
             "RemoveProfile" => english ? "Remove “{0}” from the list? Files will be kept.\n{1}\n→ {2}" : "Удалить «{0}» из списка? Файлы сохранятся.\n{1}\n→ {2}",
             "SyncSelection" => english ? "Sync selected ({0})" : "Синхронизировать ({0})",
             "SyncCompleted" => english ? "Synchronization completed · {0} operations." : "Синхронизация завершена · {0} операций.",
+            "SynchronizedPairs" => english ? "Profiles synchronized: {0}" : "Синхронизировано пар: {0}",
             "StagePath" => "{0} · {1}",
             "PairOperations" => english ? "{0} · operations: {1}" : "{0} · операций: {1}",
             "ProgressBytes" => english ? "{0:N1} / {1:N1} MiB" : "{0:N1} / {1:N1} МиБ",

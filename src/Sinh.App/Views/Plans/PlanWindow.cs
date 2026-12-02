@@ -1,7 +1,10 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using Sinh.Core;
+using PackIcon = MaterialDesignThemes.Wpf.PackIcon;
+using PackIconKind = MaterialDesignThemes.Wpf.PackIconKind;
 
 namespace Sinh.App;
 
@@ -46,8 +49,28 @@ public sealed class PlanWindow : Window
         }
         Grid.SetRow(tabs, 1); grid.Children.Add(tabs);
         var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
-        if (canApply) { var apply = new Button { Content = "Применить этот план", IsDefault = true, IsEnabled = plan.Operations.Count > 0 }; apply.Click += (_, _) => DialogResult = true; buttons.Children.Add(apply); }
-        var close = new Button { Content = canApply ? "Отмена" : "Закрыть", IsCancel = true }; buttons.Children.Add(close);
+        if (canApply)
+        {
+            var apply = ActionButton("Применить этот план", PackIconKind.Check);
+            apply.IsDefault = true;
+            apply.IsEnabled = plan.Operations.Count > 0;
+            apply.Click += (_, _) => DialogResult = true;
+            buttons.Children.Add(apply);
+        }
+        var close = ActionButton(canApply ? "Отмена" : "Закрыть", PackIconKind.Close);
+        close.IsCancel = true;
+        buttons.Children.Add(close);
+    }
+    private static Button ActionButton(string caption, PackIconKind kind)
+    {
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        label.SetBinding(TextBlock.TextProperty, Localizer.Translation(caption));
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(new PackIcon { Kind = kind, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(label);
+        var button = new Button { Content = content };
+        button.SetBinding(AutomationProperties.NameProperty, Localizer.Translation(caption));
+        return button;
     }
     private sealed class FileSizeConverter : IValueConverter
     {

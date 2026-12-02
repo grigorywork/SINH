@@ -30,6 +30,10 @@ public sealed partial class SettingsWindow : Window
         Section("Дополнительно", () =>
         {
             var panel = new StackPanel();
+            var showPlan = new CheckBox { Content = "Показывать план при ручной синхронизации", IsChecked = store.Current.ShowPlanBeforeSync, MinHeight = 40 };
+            showPlan.Checked += (_, _) => Save(s => s with { ShowPlanBeforeSync = true });
+            showPlan.Unchecked += (_, _) => Save(s => s with { ShowPlanBeforeSync = false });
+            panel.Children.Add(showPlan);
             panel.Children.Add(StartupPanel()); panel.Children.Add(PerformancePanel());
             panel.Children.Add(Text("Копия настроек")); panel.Children.Add(ConfigurationPanel());
             return panel;

@@ -27,7 +27,7 @@ try
     await Check("safe defaults", async () =>
     {
         using var store = new SettingsStore(Path.Combine(temp, "defaults.json")); await store.LoadAsync();
-        Require(!store.Current.AutoStart && store.Current.Pairs.Count == 0, "Automatic start enabled");
+        Require(!store.Current.AutoStart && store.Current.Pairs.Count == 0 && !store.Current.ShowPlanBeforeSync, "Unexpected startup or review defaults");
         Require(store.Current.ArchiveSmallFiles && store.Current.ArchiveMinimumFiles == 300 &&
             store.Current.ArchiveMinimumMiB == 8 && !store.Current.MiniPairs, "Unexpected transfer or view defaults");
         var p = new FolderPair(); Require(p.Mode == SyncMode.Updates && !p.AllowDeletes && !p.AutoOnConnect && p.IntervalMinutes == 0, "Unsafe pair defaults");
@@ -35,11 +35,11 @@ try
     await Check("atomic settings roundtrip, Unicode, schema migration", async () =>
     {
         var path = Path.Combine(temp, "roundtrip.json");
-        using (var store = new SettingsStore(path)) await store.UpdateAsync(s => s with { Pairs = [new() { Name = "Капля 🌊", Source = "/α", Destination = "/б" }], Appearance = s.Appearance with { Scale = 1.15, Theme = Theme.Dark } });
+        using (var store = new SettingsStore(path)) await store.UpdateAsync(s => s with { Pairs = [new() { Name = "Капля 🌊", Source = "/α", Destination = "/б" }], Appearance = s.Appearance with { Scale = 1.15, Theme = Theme.Dark }, ShowPlanBeforeSync = true });
         using var loaded = new SettingsStore(path); await loaded.LoadAsync();
-        Require(loaded.Current.Pairs[0].Name == "Капля 🌊" && loaded.Current.Appearance.Scale == 1.15, "Roundtrip mismatch");
+        Require(loaded.Current.Pairs[0].Name == "Капля 🌊" && loaded.Current.Appearance.Scale == 1.15 && loaded.Current.ShowPlanBeforeSync, "Roundtrip mismatch");
         await File.WriteAllTextAsync(path, "{\"SchemaVersion\":0,\"Appearance\":{\"Theme\":\"FutureTheme\",\"Scale\":-4}}");
-        await loaded.LoadAsync(); Require(loaded.Current.SchemaVersion == 1 && loaded.Current.Appearance.Theme == Theme.System && loaded.Current.Appearance.Scale == 1, "Migration/unknown enum failed");
+        await loaded.LoadAsync(); Require(loaded.Current.SchemaVersion == 1 && loaded.Current.Appearance.Theme == Theme.System && loaded.Current.Appearance.Scale == 1 && !loaded.Current.ShowPlanBeforeSync, "Migration/unknown enum failed");
     });
     await Check("multiple selected folders retain exact names and reject target collisions", () =>
     {

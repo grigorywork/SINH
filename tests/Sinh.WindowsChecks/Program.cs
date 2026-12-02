@@ -130,6 +130,7 @@ internal static class Program
         await FailureChecks.RunAsync(model, directory);
         await PresentationChecks.RunAsync(store, model, window, directory);
         await BackgroundChecks.RunAsync(directory);
+        await ManualPlanChecks.RunAsync(directory);
         var signature = Children<DeveloperSignature>(window).First();
         var button = Children<Button>(signature).First();
         Require(DeveloperSignature.Developer == "MSS9LN" && button.MinHeight >= 40, "Developer identity or hit area changed");

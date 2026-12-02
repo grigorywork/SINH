@@ -89,7 +89,7 @@ internal sealed class SyncCoordinator : IDisposable
                     plan = await Task.Run(() => new ComparisonService().CompareAsync(reverse, progress: progress, cancellationToken: cts.Token));
                 }
             }
-            var review = PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots);
+            var review = PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync);
             if (plan.Operations.Count > 0 && review)
             {
                 ((App)System.Windows.Application.Current).ShowMain();

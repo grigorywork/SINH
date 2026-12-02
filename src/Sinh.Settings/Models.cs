@@ -55,6 +55,7 @@ public sealed record AppSettings
     public bool AutoStart { get; init; }
     public bool StartMinimized { get; init; }
     public CloseBehavior CloseBehavior { get; init; }
+    public bool ShowPlanBeforeSync { get; init; }
     public bool NotifySuccess { get; init; } = true;
     public bool NotifyError { get; init; } = true;
     public bool NotifyConflict { get; init; } = true;

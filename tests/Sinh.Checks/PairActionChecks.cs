@@ -30,6 +30,8 @@ internal static class PairActionChecks
             require(estimate.Available == 5 && estimate.FinalChange == 2 && estimate.PeakBytes == 5 && estimate.Fits == true,
                 "Space estimate did not account for deletion and atomic replacement");
             require(StorageSpace.ForPlan(plan, _ => 4).Single().Fits == false, "The estimate missed insufficient space");
+            require(StorageSpace.ForPlan(plan with { Operations = [] }, _ => 5).Single().Remaining == 5,
+                "Checking an up-to-date pair omitted free space");
 
             var state = await new SyncExecutor(store).ApplyAsync(plan);
             require(!File.Exists(Path.Combine(b, "source.txt")) && !File.Exists(Path.Combine(b, "obsolete.pdf")) &&

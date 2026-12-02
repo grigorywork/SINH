@@ -27,6 +27,7 @@ public static class StorageSpace
             var root = group.First().Root;
             estimates.Add(new(root, getAvailable(root), peak, change));
         }
+        if (estimates.Count == 0) estimates.Add(new(plan.Destination.Root, getAvailable(plan.Destination.Root), 0, 0));
         return estimates;
     }
 

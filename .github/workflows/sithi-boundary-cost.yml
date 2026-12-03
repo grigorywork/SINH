@@ -1,0 +1,22 @@
+name: SITHI Windows profile boundary audit
+on:
+  push:
+    branches: [audit/sithi-boundary-cost-2026-12-03]
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Measure allocation per profile validation on real NTFS
+        run: dotnet run -c Release --project tests/BoundaryCost -- artifacts/boundary-cost.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-boundary-cost
+          path: artifacts/boundary-cost.json

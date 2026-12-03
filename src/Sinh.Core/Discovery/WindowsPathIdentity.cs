@@ -46,9 +46,17 @@ internal static class WindowsPathIdentity
         using var handle = OpenMetadata(path);
         if (handle.IsInvalid) throw new IOException("Не удалось проверить физический путь: " + path, new Win32Exception(Marshal.GetLastWin32Error()));
         if (!GetFileInformationByHandle(handle, out var info)) throw new IOException("Не удалось проверить идентичность папки: " + path, new Win32Exception(Marshal.GetLastWin32Error()));
-        var buffer = new StringBuilder(32768);
-        var length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 1); // Volume GUID for local aliases.
-        if (length == 0) length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0); // UNC fallback.
+        const int maxPathCapacity = 32768;
+        var buffer = new StringBuilder(512);
+        uint ReadName(uint flags)
+        {
+            var length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, flags);
+            if (length < buffer.Capacity || length > maxPathCapacity) return length;
+            buffer = new StringBuilder((int)Math.Min(length + 1, maxPathCapacity));
+            return GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, flags);
+        }
+        var length = ReadName(1); // Volume GUID for local aliases.
+        if (length == 0) length = ReadName(0); // UNC fallback.
         if (length == 0 || length >= buffer.Capacity) throw new IOException("Не удалось определить окончательный путь: " + path, new Win32Exception(Marshal.GetLastWin32Error()));
         return new(Path.TrimEndingDirectorySeparator(buffer.ToString()), info.VolumeSerial, info.IndexHigh, info.IndexLow);
     }

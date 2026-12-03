@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using Sinh.App;
 using Sinh.Core;
 using Sinh.Settings;
@@ -81,6 +82,8 @@ internal static class BackgroundChecks
         await scheduler.PollAsync();
         Require(!clock.Timer.IsArmed, "Pausing all pairs left the timer armed");
         await VerifyWakeupsAsync(store, pair, data);
+        await VerifyOfficeEventsAsync(root);
+        await VerifyConfigurationBackupsAsync(root);
         await VerifyUnchangedRunAsync(root, source, destination, saved);
         Console.WriteLine("PASS idle scheduler, USB reconnect, watcher debounce, exclusions, file types and control scan; unchanged run leaves state and journal alone");
     }
@@ -108,13 +111,97 @@ internal static class BackgroundChecks
         Directory.Delete(pair.Destination);
         Require(clock.FireTimers(TimeSpan.FromSeconds(60)) == 1 && calls == 1, "Timed fallback missed unplugged destination");
         Directory.CreateDirectory(pair.Destination);
-        scheduler.RequestProbe();
+        using var nativeDeviceWindow = new DeviceChangeWindow(scheduler.RequestProbe);
+        SendMessage(nativeDeviceWindow.Handle, 0x0219, (nint)7, 0);
         Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 2, "Device notification did not expedite the next probe");
         await store.UpdateAsync(s => s with { Pairs = [pair with { WatchChanges = false, IntervalMinutes = 15 }] });
         Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && clock.FireTimers(TimeSpan.FromMinutes(10)) == 0,
             "Scheduled-only profile woke before its deadline");
         Require(clock.FireTimers(TimeSpan.FromMinutes(5)) == 1 && calls == 3, "Scheduled-only profile missed its deadline");
+        clock.StepUtc(TimeSpan.FromMinutes(20));
+        power.RefreshAfterResume();
+        Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 3, "Resume with unchanged power did not reevaluate a future deadline");
+        clock.StepUtc(TimeSpan.FromMinutes(-40));
+        Require(clock.FireTimers(TimeSpan.FromMinutes(15)) == 1 && calls == 4, "A backward UTC change delayed the elapsed schedule");
         Console.WriteLine($"PASS idle schedule: {pluggedIn} AC and {battery} battery timer callbacks per simulated 10 min; one initial sync; settings and deadline isolation");
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, uint message, nint parameter, nint data);
+
+    private static async Task VerifyOfficeEventsAsync(string root)
+    {
+        foreach (var filtered in new[] { false, true })
+        {
+            var fixture = Directory.CreateDirectory(Path.Combine(root, "office-" + filtered)).FullName;
+            var source = Directory.CreateDirectory(Path.Combine(fixture, "A")).FullName;
+            var destination = Directory.CreateDirectory(Path.Combine(fixture, "B")).FullName;
+            using var store = new SettingsStore(Path.Combine(fixture, "settings.json"));
+            await store.UpdateAsync(s => s with
+            {
+                Pairs = [new() { Source = source, Destination = destination, ApprovedRoots = "approved", WatchChanges = true,
+                    IncludedExtensions = filtered ? [".xlsx"] : [] }],
+                ScanMinutes = 1440
+            });
+            var clock = new TestClock();
+            var calls = 0;
+            using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(true); }, () => false, clock, fixture);
+            clock.FireTimers(TimeSpan.FromSeconds(35));
+            Require(calls == 1, "Office fixture missed its initial comparison");
+            var lockFile = Path.Combine(source, "~$report.xlsx");
+            await File.WriteAllTextAsync(lockFile, "Office lock");
+            File.Delete(lockFile);
+            await Task.Delay(200);
+            Require(clock.FireTimers(TimeSpan.FromSeconds(5)) == 0 && calls == 1, "Office lock file woke the scheduler");
+
+            clock.StepUtc(TimeSpan.FromMinutes(-20));
+            var staged = Path.Combine(source, "staged.tmp");
+            await File.WriteAllTextAsync(staged, "saved content");
+            File.Move(staged, Path.Combine(source, "report.xlsx"));
+            await WaitForAsync(() => clock.Timer.DueAt <= clock.GetTimestamp() + TimeSpan.FromSeconds(3).Ticks);
+            await Task.Delay(120);
+            Require(clock.FireTimers(TimeSpan.FromSeconds(3)) == 1 && calls == 2, "Saved rename was ignored or delayed after an adjustment of UTC");
+
+            var directory = Path.Combine(source, "~$valid.xlsx");
+            Directory.CreateDirectory(directory);
+            await Task.Delay(200);
+            Require(clock.FireTimers(TimeSpan.FromSeconds(29)) == 0 && calls == 2, "A save during cooldown caused an early timer callback");
+            Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 3, "Office-style directory was ignored during creation");
+            Directory.Delete(directory);
+            await Task.Delay(200);
+            Require(clock.FireTimers(TimeSpan.FromSeconds(30)) == 1 && calls == 4, "Office-style directory was ignored during removal");
+        }
+        Console.WriteLine("PASS native Office-lock suppression, normal saved rename and folder events with or without an extension filter");
+    }
+
+    private static async Task VerifyConfigurationBackupsAsync(string root)
+    {
+        var fixture = Directory.CreateDirectory(Path.Combine(root, "backup-worker")).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(fixture, "backups")).FullName;
+        var clock = new TestClock();
+        var existing = Path.Combine(directory, "settings-existing.json");
+        File.WriteAllText(existing, "{}");
+        File.SetLastWriteTimeUtc(existing, clock.GetUtcNow().UtcDateTime.AddHours(-12));
+        using var store = new SettingsStore(Path.Combine(fixture, "settings.json"));
+        using var worker = new ConfigurationBackups(store, clock: clock, backupDirectory: directory);
+        await Task.Delay(100);
+        Require(!clock.Timer.IsArmed, "Disabled backups armed a timer");
+        await store.UpdateAsync(s => s with { ConfigurationBackupDays = 1 });
+        await WaitForAsync(() => clock.Timer.IsArmed);
+        Require(clock.Timer.DueAt - clock.GetTimestamp() == TimeSpan.FromHours(12).Ticks, "Backup worker did not schedule the next actual deadline");
+        Require(clock.FireTimers(TimeSpan.FromHours(11)) == 0 && Directory.GetFiles(directory).Length == 1, "Backup worker polled before the deadline");
+        Require(clock.FireTimers(TimeSpan.FromHours(1)) == 1, "Backup deadline did not wake the worker");
+        await WaitForAsync(() => Directory.GetFiles(directory, "*.json").Length == 2 && clock.Timer.IsArmed);
+        await store.UpdateAsync(s => s with { ConfigurationBackupDays = 0 });
+        await WaitForAsync(() => !clock.Timer.IsArmed);
+        Require(clock.FireTimers(TimeSpan.FromHours(1)) == 0, "Disabling backups left a timer");
+        Console.WriteLine("PASS automatic backups sleep when disabled and schedule one actual backup deadline");
+    }
+
+    private static async Task WaitForAsync(Func<bool> ready)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!ready()) await Task.Delay(25, deadline.Token);
     }
 
     private static async Task VerifyUnchangedRunAsync(string root, string source, string destination, string saved)
@@ -170,18 +257,20 @@ internal static class BackgroundChecks
     private sealed class TestClock : TimeProvider
     {
         private long ticks = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+        private long utcOffset;
         internal ManualTimer Timer { get; }
         internal TestClock() => Timer = new(this);
         internal Action? BeforeNextRead { get; set; }
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override DateTimeOffset GetUtcNow()
+        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref ticks) + Interlocked.Read(ref utcOffset), TimeSpan.Zero);
+        public override long GetTimestamp()
         {
             var callback = BeforeNextRead;
             BeforeNextRead = null;
             callback?.Invoke();
-            return new(GetTimestamp(), TimeSpan.Zero);
+            return Interlocked.Read(ref ticks);
         }
-        public override long GetTimestamp() => Interlocked.Read(ref ticks);
+        internal void StepUtc(TimeSpan by) => Interlocked.Add(ref utcOffset, by.Ticks);
         internal void Advance(TimeSpan by) => Interlocked.Add(ref ticks, by.Ticks);
         internal int FireTimers(TimeSpan duration)
         {
@@ -206,17 +295,18 @@ internal static class BackgroundChecks
 
     private sealed class ManualTimer(TestClock clock) : ITimer
     {
-        internal long DueAt { get; private set; } = long.MaxValue;
+        private long dueAt = long.MaxValue;
+        internal long DueAt => Interlocked.Read(ref dueAt);
         internal bool IsArmed => DueAt != long.MaxValue;
         internal Action? Callback { get; set; }
-        internal void Fire() { DueAt = long.MaxValue; Callback?.Invoke(); }
+        internal void Fire() { Interlocked.Exchange(ref dueAt, long.MaxValue); Callback?.Invoke(); }
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
             Require(period == Timeout.InfiniteTimeSpan, "Background scheduler used a repeating timer");
-            DueAt = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : clock.GetTimestamp() + dueTime.Ticks;
+            Interlocked.Exchange(ref dueAt, dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : clock.GetTimestamp() + dueTime.Ticks);
             return true;
         }
-        public void Dispose() { }
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public void Dispose() => Interlocked.Exchange(ref dueAt, long.MaxValue);
+        public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
     }
 }

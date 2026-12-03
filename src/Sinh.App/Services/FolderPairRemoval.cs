@@ -11,5 +11,5 @@ internal static class FolderPairRemoval
         if (MessageBox.Show(owner, message, "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
         await RemoveConfirmedAsync(store, pair.Id);
     }
-    internal static Task RemoveConfirmedAsync(SettingsStore store, Guid id) => store.UpdateAsync(s => ProfileList.Remove(s, [id]));
+    internal static Task RemoveConfirmedAsync(SettingsStore store, Guid id) => store.RemovePairsAsync([id]);
 }

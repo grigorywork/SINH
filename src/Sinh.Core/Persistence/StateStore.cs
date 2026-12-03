@@ -18,6 +18,14 @@ public sealed class StateStore(string directory)
         catch (JsonException ex) { throw new IOException("База сравнения повреждена. Автоматическая синхронизация остановлена: " + path, ex); }
     }
     public Task SaveAsync(Guid pairId, ConfirmedState state, CancellationToken token = default) => AtomicJsonAsync(StatePath(pairId), state, token);
+    internal FileStream OpenPairLease(Guid pairId)
+    {
+        var folder = Path.Combine(DirectoryPath, "locks");
+        Directory.CreateDirectory(folder);
+        return new FileStream(Path.Combine(folder, pairId.ToString("N") + ".lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
+
     public Task<TransferReport?> LoadTransferAsync(Guid pairId, CancellationToken token = default) =>
         LoadOptionalAsync<TransferReport>(RunPath("transfers", pairId), token);
 

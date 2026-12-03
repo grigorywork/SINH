@@ -40,6 +40,43 @@ internal static class HardeningChecks
         {
             var (a, b, data) = Setup(); var file = Path.Combine(b, ".sinh-user.tmp"); await File.WriteAllTextAsync(file, "not created by SINH"); var folder = Path.Combine(data, "journal", "active"); Directory.CreateDirectory(folder); await File.WriteAllTextAsync(Path.Combine(folder, "bad.json"), "{invalid"); await File.WriteAllTextAsync(Path.Combine(folder, "unowned.json"), JsonSerializer.Serialize(new JournalState(Guid.NewGuid(), a, b, "Применение", 0, 1, file, TemporaryOwned: false))); var engine = new SyncExecutor(new(data)); await engine.RecoverAsync(); require(await File.ReadAllTextAsync(file) == "not created by SINH", "Unowned candidate deleted"); require(engine.RecoveryWarnings.Count > 0 && Directory.GetFiles(folder, "bad.json.corrupt-*").Length == 1, "Corrupt journal not preserved");
         });
+        await check("recovery waits for an active pair and only cleans owned local work", async () =>
+        {
+            var (a, b, data) = Setup();
+            var pairId = Guid.NewGuid();
+            var journals = Directory.CreateDirectory(Path.Combine(data, "journal", "active"));
+            var work = Directory.CreateDirectory(Path.Combine(data, "work"));
+            async Task<(string Journal, string Staged, string Package, string Other)> PrepareAsync(string stage, bool ownsWork)
+            {
+                var runId = Guid.NewGuid().ToString("N");
+                var folder = work.CreateSubdirectory(runId).FullName;
+                var staged = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".data");
+                var package = Path.Combine(folder, "package.zip");
+                var other = Path.Combine(folder, "manual-note.data");
+                foreach (var file in new[] { staged, package, other }) await File.WriteAllTextAsync(file, "kept until owned cleanup");
+                var log = Path.Combine(journals.FullName, runId + ".json");
+                var state = new JournalState(pairId, a, b, stage, 0, 1, null, TemporaryOwned: false) { WorkOwned = ownsWork };
+                var json = JsonSerializer.SerializeToNode(state)!.AsObject();
+                if (!ownsWork) json.Remove(nameof(JournalState.WorkOwned));
+                await File.WriteAllTextAsync(log, json.ToJsonString());
+                return (log, staged, package, other);
+            }
+            var interrupted = await PrepareAsync("Применение", true);
+            var completed = await PrepareAsync("Завершено", true);
+            var legacy = await PrepareAsync("Применение", false);
+            var locks = Directory.CreateDirectory(Path.Combine(data, "locks"));
+            var engine = new SyncExecutor(new(data));
+            await using (var lease = new FileStream(Path.Combine(locks.FullName, pairId.ToString("N") + ".lock"),
+                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                require(await engine.RecoverAsync() == 0 && new[] { interrupted, completed, legacy }.All(run =>
+                    File.Exists(run.Journal) && File.Exists(run.Staged) && File.Exists(run.Package) && File.Exists(run.Other)),
+                    "Recovery touched workspace files or journals while the pair was active");
+
+            require(await engine.RecoverAsync() == 2 && new[] { interrupted, completed, legacy }.All(run =>
+                !File.Exists(run.Journal) && !File.Exists(run.Package) && File.Exists(run.Other)) &&
+                !File.Exists(interrupted.Staged) && !File.Exists(completed.Staged) && File.Exists(legacy.Staged),
+                "Recovery did not distinguish owned staging from legacy and unrelated files");
+        });
         await check("filesystem size/name limits stop before modifying destination", async () =>
         {
             var (a, b, data) = Setup(); await File.WriteAllTextAsync(Path.Combine(a, "long-name.txt"), "new contents"); await File.WriteAllTextAsync(Path.Combine(b, "long-name.txt"), "old"); var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b)); var engine = new SyncExecutor(new(data)); var rejected = 0;

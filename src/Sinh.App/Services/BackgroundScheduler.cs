@@ -1,6 +1,5 @@
 using System.IO;
 using Sinh.Settings;
-using Sinh.Core;
 
 namespace Sinh.App;
 
@@ -19,14 +18,17 @@ internal sealed class BackgroundScheduler : IDisposable
         internal bool ConnectionPending;
         internal long DirtyAt;
         internal int WatchFailed;
-        internal string? WatchKey;
-        internal readonly List<FileSystemWatcher> Watchers = [];
-        public void Dispose()
+        internal FolderWatchers Watchers { get; }
+
+        internal Schedule(TimeProvider clock, Func<bool> isDisposed)
         {
-            foreach (var watcher in Watchers) watcher.Dispose();
-            Watchers.Clear();
-            WatchKey = null;
+            Watchers = new(() =>
+            {
+                if (!isDisposed()) Interlocked.Exchange(ref DirtyAt, clock.GetTimestamp());
+            }, () => Interlocked.Exchange(ref WatchFailed, 1));
         }
+
+        public void Dispose() => Watchers.Dispose();
     }
 
     private readonly SettingsStore store;
@@ -56,7 +58,7 @@ internal sealed class BackgroundScheduler : IDisposable
         StartTimer();
     }
 
-    private static bool IsEnabled(FolderPair pair) =>
+    internal static bool IsEnabled(FolderPair pair) =>
         !pair.Paused && pair.ApprovedRoots != null && (pair.AutoOnConnect || pair.WatchChanges || pair.IntervalMinutes > 0);
 
     private void SettingsChanged(object? sender, AppSettings settings) => StartTimer();
@@ -103,7 +105,7 @@ internal sealed class BackgroundScheduler : IDisposable
                 if (disposed || isBusy()) break;
                 if (!schedules.TryGetValue(pair.Id, out var schedule))
                 {
-                    schedules[pair.Id] = schedule = new();
+                    schedules[pair.Id] = schedule = new(clock, () => disposed);
                     if (pair.LastSuccess is { } success && success >= started) schedule.LastAttempt = success;
                 }
                 try
@@ -124,36 +126,14 @@ internal sealed class BackgroundScheduler : IDisposable
                     }
                     if (schedule.Resolved == null && !watcherFailed && now < schedule.NextProbe) continue;
                     if (intervalDue || eventDue || watcherFailed || now >= schedule.NextProbe)
-                    {
-                        var previous = schedule.Resolved;
-                        if (pair.SourceVolumeId != null || pair.UsbId != null) mounts ??= WindowsVolumes.Mounts();
-                        var resolved = WindowsVolumes.Resolve(pair, mounts);
-                        schedule.Resolved = resolved != null && Directory.Exists(resolved.Source) && Directory.Exists(resolved.Destination) ? resolved : null;
-                        schedule.NextProbe = now + (pair.AutoOnConnect ? PollInterval : FolderProbeInterval);
-                        if (schedule.Resolved == null)
-                        {
-                            schedule.ConnectionPending = false;
-                            schedule.Dispose();
-                            continue;
-                        }
-                        if (pair.AutoOnConnect && (previous?.Source != schedule.Resolved.Source || previous.Destination != schedule.Resolved.Destination))
-                            schedule.ConnectionPending = true;
-                        if (!pair.WatchChanges || now >= schedule.NextWatchAttempt)
-                        {
-                            try { SetWatchers(schedule, schedule.Resolved, pair.WatchChanges); }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
-                            {
-                                schedule.NextWatchAttempt = now + FolderProbeInterval;
-                                System.Diagnostics.Debug.WriteLine("SITHI watcher: " + ex.Message);
-                            }
-                        }
-                    }
+                        ProbeFolders(pair, schedule, now, ref mounts);
 
                     var connected = pair.AutoOnConnect && schedule.ConnectionPending;
                     if (schedule.Resolved == null || (!connected && !intervalDue && !eventDue)) continue;
+                    if (disposed || !ReferenceEquals(pair, store.Current.Pairs.FirstOrDefault(p => p.Id == pair.Id))) continue;
                     // Keep a newer notification if one arrived while the folders were being probed.
                     Interlocked.CompareExchange(ref schedule.DirtyAt, 0, dirtyAt);
-                    if (await run(schedule.Resolved).ConfigureAwait(false))
+                    if (await run(pair).ConfigureAwait(false))
                     {
                         schedule.LastAttempt = clock.GetUtcNow();
                         schedule.ConnectionPending = false;
@@ -178,64 +158,29 @@ internal sealed class BackgroundScheduler : IDisposable
         }
     }
 
-    private void SetWatchers(Schedule schedule, FolderPair pair, bool enabled)
+    private void ProbeFolders(FolderPair pair, Schedule schedule, DateTimeOffset now, ref IReadOnlyDictionary<Guid, string>? mounts)
     {
-        var key = enabled ? pair.Source + "\n" + pair.Destination + "\n" + string.Join('\n', pair.Exclusions) + "\n|\n" + string.Join('\n', pair.IncludedExtensions) : null;
-        if (schedule.WatchKey == key) return;
-        schedule.Dispose();
-        if (!enabled) return;
-        var request = SyncScope.ExcludeInternalDirectory(new(pair.Id, pair.Source, pair.Destination, Exclusions: pair.Exclusions.ToArray()), dataDirectory);
-        var exclusions = new ExclusionRules(request.Exclusions);
-        var types = FileTypeFilter.Normalize(pair.IncludedExtensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        void Watch(string path, NotifyFilters notify, bool filterFiles)
+        var previous = schedule.Resolved;
+        if (pair.SourceVolumeId != null || pair.UsbId != null) mounts ??= WindowsVolumes.Mounts();
+        var resolved = WindowsVolumes.Resolve(pair, mounts);
+        schedule.Resolved = resolved != null && Directory.Exists(resolved.Source) && Directory.Exists(resolved.Destination) ? resolved : null;
+        schedule.NextProbe = now + (pair.AutoOnConnect ? PollInterval : FolderProbeInterval);
+        if (schedule.Resolved is not { } available)
         {
-            var watcher = new FileSystemWatcher(path)
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = notify,
-                InternalBufferSize = 16384
-            };
-            schedule.Watchers.Add(watcher);
-            void MarkDirty()
-            {
-                if (!disposed) Interlocked.Exchange(ref schedule.DirtyAt, clock.GetTimestamp());
-            }
-            void Signal(string fullPath)
-            {
-                if (filterFiles && !types.Contains(Path.GetExtension(fullPath))) return;
-                // The watcher already reports paths under its root.
-                if (!exclusions.MatchesPathOrParent(Path.GetRelativePath(path, fullPath))) MarkDirty();
-            }
-            watcher.Changed += (_, e) => Signal(e.FullPath);
-            watcher.Created += (_, e) => Signal(e.FullPath);
-            watcher.Deleted += (_, e) => Signal(e.FullPath);
-            watcher.Renamed += (_, e) => { Signal(e.OldFullPath); Signal(e.FullPath); };
-            watcher.Error += (_, e) =>
-            {
-                if (e.GetException() is not InternalBufferOverflowException) Interlocked.Exchange(ref schedule.WatchFailed, 1);
-                MarkDirty();
-            };
-            watcher.EnableRaisingEvents = true;
+            schedule.ConnectionPending = false;
+            schedule.Dispose();
+            return;
         }
 
-        try
+        if (pair.AutoOnConnect && (previous?.Source != available.Source || previous.Destination != available.Destination))
+            schedule.ConnectionPending = true;
+        if (pair.WatchChanges && now < schedule.NextWatchAttempt) return;
+
+        try { schedule.Watchers.Update(available, pair.WatchChanges, dataDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
         {
-            const NotifyFilters fileEvents = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size;
-            foreach (var path in new[] { pair.Source, pair.Destination })
-            {
-                if (types.Count == 0) Watch(path, fileEvents | NotifyFilters.DirectoryName, false);
-                else
-                {
-                    Watch(path, fileEvents, true);
-                    Watch(path, NotifyFilters.DirectoryName, false);
-                }
-            }
-            schedule.WatchKey = key;
-        }
-        catch
-        {
-            schedule.Dispose();
-            throw;
+            schedule.NextWatchAttempt = now + FolderProbeInterval;
+            System.Diagnostics.Debug.WriteLine("SITHI watcher: " + ex.Message);
         }
     }
 
@@ -252,7 +197,7 @@ internal sealed class BackgroundScheduler : IDisposable
         {
             foreach (var schedule in schedules.Values)
             {
-                if (!schedule.Watchers.Any(w => string.Equals(Path.GetPathRoot(w.Path), drive, StringComparison.OrdinalIgnoreCase))) continue;
+                if (!schedule.Watchers.UsesDrive(drive)) continue;
                 schedule.Dispose();
                 schedule.NextProbe = DateTimeOffset.MinValue;
             }

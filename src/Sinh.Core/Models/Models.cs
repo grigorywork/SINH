@@ -25,7 +25,16 @@ public sealed record TreeSnapshot(string Root, IReadOnlyDictionary<string, Entry
         (tree.SkippedPaths ?? []).Where(path => !ExclusionRules.IsOfficeLockName(path) ||
             (tree.LinkPaths ?? []).Contains(path, StringComparer.OrdinalIgnoreCase));
 }
-public sealed record SyncRequest(Guid PairId, string Source, string Destination, SyncMode Mode = SyncMode.Updates, bool AllowDeletes = false, string[]? Exclusions = null, string? SourceIdentity = null, string? DestinationIdentity = null, string[]? IncludedExtensions = null);
+public sealed record SyncRequest(Guid PairId, string Source, string Destination, SyncMode Mode = SyncMode.Updates, bool AllowDeletes = false, string[]? Exclusions = null, string? SourceIdentity = null, string? DestinationIdentity = null, string[]? IncludedExtensions = null)
+{
+    public SyncRequest ReverseDirection() => this with
+    {
+        Source = Destination,
+        Destination = Source,
+        SourceIdentity = DestinationIdentity,
+        DestinationIdentity = SourceIdentity
+    };
+}
 public sealed record Operation(OperationKind Kind, string Root, string RelativePath, Entry? Before, Entry? After, string? SourceRoot = null, string? SourceRelativePath = null)
 {
     public string Action => Kind switch { OperationKind.CopyFile => Before == null ? "Добавить" : "Обновить", OperationKind.CreateDirectory => "Создать папку", OperationKind.DeleteDirectory => "Удалить папку", _ => "Удалить файл" };

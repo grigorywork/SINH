@@ -25,6 +25,12 @@ internal static class BackgroundChecks
         pair = pair with { AutoOnConnect = true };
         await store.UpdateAsync(s => s with { Pairs = [pair] });
         Require(clock.Timer.Period == TimeSpan.FromSeconds(2), "Enabling automation did not arm the timer");
+        clock.BeforeNextRead = () => store.UpdateAsync(s => s with { Pairs = [pair with { AutoOnConnect = false }] }).GetAwaiter().GetResult();
+        await scheduler.PollAsync();
+        Require(calls == 0, "Automation disabled during a probe still triggered a scan");
+        await scheduler.PollAsync();
+        Require(clock.Timer.Period == Timeout.InfiniteTimeSpan, "Disabling automation left the timer armed");
+        await store.UpdateAsync(s => s with { Pairs = [pair] });
         await scheduler.PollAsync();
         Require(calls == 1, "Connect-only profile did not synchronize on connection");
         clock.Advance(TimeSpan.FromDays(2));
@@ -86,19 +92,19 @@ internal static class BackgroundChecks
         File.Copy(saved, target);
         var pair = new FolderPair
         {
-            Source = source, Destination = destination, Mode = Sinh.Settings.SyncMode.Mirror, AllowDeletes = true,
+            Source = source, Destination = destination, Mode = Sinh.Settings.SyncMode.Mirror, AllowDeletes = true, WatchChanges = true,
             Exclusions = ["ignored", "service"], IncludedExtensions = [".xlsx"]
         };
         var request = new SyncRequest(pair.Id, PathRules.StableRoot(source), PathRules.StableRoot(destination), SyncMode.Mirror, true,
             pair.Exclusions.ToArray(), IncludedExtensions: pair.IncludedExtensions.ToArray());
         var plan = await new ComparisonService().CompareAsync(request);
         var confirmed = DateTimeOffset.UtcNow.AddMinutes(-3);
-        await stateStore.SaveAsync(pair.Id, new(plan.Fingerprint, plan.Source, plan.Destination, confirmed));
+        await stateStore.SaveAsync(pair.Id, new(SyncPlanner.Fingerprint(request.ReverseDirection()), plan.Destination, plan.Source, confirmed));
         using var store = new SettingsStore(Path.Combine(root, "coordinator.json"));
         await store.UpdateAsync(s => s with { Pairs = [pair with { ApprovedRoots = plan.Fingerprint, LastSuccess = confirmed }] });
         using var model = new MainViewModel(store);
         using var coordinator = new SyncCoordinator(model, stateStore);
-        await coordinator.RunAutomaticAsync(pair);
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()), "Valid queued pair was refused");
         Require(model.Status == Localizer.T("Изменений нет.") && !Directory.Exists(Path.Combine(statePath, "journal")) &&
             store.Current.Pairs.Single().LastSuccess == confirmed && (await stateStore.LoadAsync(pair.Id))?.ConfirmedAt == confirmed,
             "An unchanged automatic comparison applied a plan or rewrote its baseline");
@@ -106,9 +112,16 @@ internal static class BackgroundChecks
         var time = File.GetLastWriteTimeUtc(saved);
         await File.WriteAllTextAsync(saved, "edits");
         File.SetLastWriteTimeUtc(saved, time);
-        await coordinator.RunAutomaticAsync(pair);
+        var queued = store.Current.Pairs.Single();
+        await store.UpdateAsync(s => s with { Pairs = [queued with { WatchChanges = false }] });
+        Require(!await coordinator.RunAutomaticAsync(queued) && await File.ReadAllTextAsync(target) == "saved",
+            "The dispatcher started an automatic copy from an outdated configuration");
+        await store.UpdateAsync(s => s with { Pairs = [queued] });
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()), "Re-enabling automation did not admit the current profile");
         Require(await File.ReadAllTextAsync(target) == "edits" && store.Current.Pairs.Single().LastSuccess > confirmed,
             "A real same-size/time edit was mistaken for a no-op");
+        Require((await stateStore.LoadAsync(pair.Id))?.Fingerprint == plan.Fingerprint,
+            "The updated baseline did not preserve the approved orientation");
         var transfer = await coordinator.LoadTransferAsync(pair.Id);
         var mirror = await coordinator.LoadMirrorAsync(pair.Id);
         Require(transfer?.Files.SequenceEqual([new("saved.xlsx", true, false)]) == true &&
@@ -125,8 +138,15 @@ internal static class BackgroundChecks
     {
         private long ticks = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
         internal ManualTimer Timer { get; } = new();
+        internal Action? BeforeNextRead { get; set; }
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override DateTimeOffset GetUtcNow() => new(GetTimestamp(), TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow()
+        {
+            var callback = BeforeNextRead;
+            BeforeNextRead = null;
+            callback?.Invoke();
+            return new(GetTimestamp(), TimeSpan.Zero);
+        }
         public override long GetTimestamp() => Interlocked.Read(ref ticks);
         internal void Advance(TimeSpan by) => Interlocked.Add(ref ticks, by.Ticks);
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)

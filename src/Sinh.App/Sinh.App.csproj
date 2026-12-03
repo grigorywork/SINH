@@ -11,7 +11,7 @@
  </PropertyGroup>
  <ItemGroup><ProjectReference Include="../Sinh.Core/Sinh.Core.csproj"/><ProjectReference Include="../Sinh.Settings/Sinh.Settings.csproj"/></ItemGroup>
  <ItemGroup><PackageReference Include="MaterialDesignThemes" Version="[5.4.0]"/></ItemGroup>
- <ItemGroup><Resource Include="Assets/*.png"/><Resource Include="Assets/*.ico"/></ItemGroup>
+ <ItemGroup><Resource Include="Assets/mirror.ico"/></ItemGroup>
  <ItemGroup>
   <Resource Include="Assets/Fonts/**/*.ttf"/><Resource Include="Assets/Fonts/**/LICENSE.txt"/>
   <Content Include="Assets/Fonts/**/LICENSE.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>

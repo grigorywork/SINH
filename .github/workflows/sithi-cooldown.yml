@@ -1,0 +1,26 @@
+name: SITHI Windows watcher cooldown audit
+on:
+  push:
+    branches: [audit/sithi-cooldown-2026-12-03]
+permissions:
+  contents: read
+jobs:
+  cooldown:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Verify native folder events with controlled clocks
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          dotnet run -c Release --project tests/CooldownAudit 2>&1 | Tee-Object -FilePath artifacts/watch-cooldown.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-watch-cooldown
+          path: artifacts/watch-cooldown.log

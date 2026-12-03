@@ -32,14 +32,15 @@ try
         Require(!store.Current.AutoStart && store.Current.Pairs.Count == 0 && !store.Current.ShowPlanBeforeSync, "Unexpected startup or review defaults");
         Require(store.Current.ArchiveSmallFiles && store.Current.ArchiveMinimumFiles == 300 &&
             store.Current.ArchiveMinimumMiB == 8 && !store.Current.MiniPairs, "Unexpected transfer or view defaults");
+        Require(store.Current.HistoryRetentionDays == 0 && store.Current.HistoryLimitMiB == 4096, "Unexpected history defaults");
         var p = new FolderPair(); Require(p.Mode == SyncMode.Updates && !p.AllowDeletes && !p.AutoOnConnect && p.IntervalMinutes == 0, "Unsafe pair defaults");
     });
     await Check("atomic settings roundtrip, Unicode, schema migration", async () =>
     {
         var path = Path.Combine(temp, "roundtrip.json");
-        using (var store = new SettingsStore(path)) await store.UpdateAsync(s => s with { Pairs = [new() { Name = "Капля 🌊", Source = "/α", Destination = "/б" }], Appearance = s.Appearance with { Scale = 1.15, Theme = Theme.Dark }, ShowPlanBeforeSync = true });
+        using (var store = new SettingsStore(path)) await store.UpdateAsync(s => s with { Pairs = [new() { Name = "Капля 🌊", Source = "/α", Destination = "/б" }], Appearance = s.Appearance with { Scale = 1.15, Theme = Theme.Dark }, ShowPlanBeforeSync = true, HistoryRetentionDays = 60 });
         using var loaded = new SettingsStore(path); await loaded.LoadAsync();
-        Require(loaded.Current.Pairs[0].Name == "Капля 🌊" && loaded.Current.Appearance.Scale == 1.15 && loaded.Current.ShowPlanBeforeSync, "Roundtrip mismatch");
+        Require(loaded.Current.Pairs[0].Name == "Капля 🌊" && loaded.Current.Appearance.Scale == 1.15 && loaded.Current.ShowPlanBeforeSync && loaded.Current.HistoryRetentionDays == 60, "Roundtrip mismatch");
         foreach (var theme in new[] { Theme.Graphite, Theme.WarmLight })
         {
             await loaded.UpdateAsync(s => s with { Appearance = s.Appearance with { Theme = theme, Accent = "Theme" } });
@@ -48,7 +49,7 @@ try
                 reopened.Current.Pairs.Single().Id == loaded.Current.Pairs.Single().Id, "New theme changed or lost an existing profile");
         }
         await File.WriteAllTextAsync(path, "{\"SchemaVersion\":0,\"Appearance\":{\"Theme\":\"FutureTheme\",\"Scale\":-4}}");
-        await loaded.LoadAsync(); Require(loaded.Current.SchemaVersion == 1 && loaded.Current.Appearance.Theme == Theme.System && loaded.Current.Appearance.Scale == 1 && !loaded.Current.ShowPlanBeforeSync, "Migration/unknown enum failed");
+        await loaded.LoadAsync(); Require(loaded.Current.SchemaVersion == 1 && loaded.Current.Appearance.Theme == Theme.System && loaded.Current.Appearance.Scale == 1 && !loaded.Current.ShowPlanBeforeSync && loaded.Current.HistoryRetentionDays == 0, "Migration/unknown enum failed");
     });
     await Check("multiple selected folders retain exact names and reject target collisions", () =>
     {

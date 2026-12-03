@@ -4,12 +4,89 @@ namespace Sinh.Core;
 
 public sealed record HistoryEntry(Guid Id, Guid PairId, string OriginalPath, string ArchivePath, Entry Version, DateTimeOffset CreatedAt, string? RootIdentity = null, bool SafetyCopy = false, Guid? RunId = null);
 
+public sealed record HistoryCapacity(long UsedBytes, long LimitBytes, long IncomingBytes = 0)
+{
+    public bool NearLimit => (decimal)UsedBytes + IncomingBytes >= LimitBytes * .85m;
+    public bool WouldExceed => IncomingBytes > 0 && IncomingBytes > LimitBytes - (decimal)UsedBytes;
+}
+
 public sealed class HistoryStore(string dataDirectory)
 {
     public string Root { get; } = Path.Combine(Path.GetFullPath(dataDirectory), "history");
     private readonly List<string> warnings = [];
     private long? usedBytes;
     public IReadOnlyList<string> Warnings => warnings.AsReadOnly();
+
+    public HistoryCapacity GetCapacity(long limitBytes, CancellationToken token = default) =>
+        new(MeasureUsage(token), limitBytes);
+
+    internal HistoryCapacity PrepareCapacity(long limitBytes, long incomingBytes, CancellationToken token) =>
+        new(usedBytes ??= MeasureUsage(token), limitBytes, incomingBytes);
+
+    private long MeasureUsage(CancellationToken token)
+    {
+        PathRules.RejectLinks(Root);
+        if (!Directory.Exists(Root)) return 0;
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        long used = 0;
+        foreach (var file in new DirectoryInfo(Root).EnumerateFiles("*.data", options))
+        {
+            token.ThrowIfCancellationRequested();
+            try { used += file.Length; }
+            catch (FileNotFoundException) { } // Another pair may have removed this archive since enumeration.
+        }
+        return used;
+    }
+
+    internal async Task PruneExpiredAsync(int days, CancellationToken token)
+    {
+        if (days <= 0) return;
+        PathRules.RejectLinks(Root);
+        if (!Directory.Exists(Root)) return;
+        var threshold = DateTimeOffset.UtcNow.AddDays(-Math.Min(days, 3650));
+        var state = new StateStore(dataDirectory);
+        var journal = Path.Combine(state.DirectoryPath, "journal");
+        var active = Path.Combine(journal, "active");
+        PathRules.RejectLinks(active);
+        foreach (var folder in Directory.EnumerateDirectories(Root))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out var pairId)) continue;
+            try
+            {
+                PathRules.RejectLinks(folder);
+                await using var lease = state.OpenPairLease(pairId);
+                foreach (var entry in await ListAsync(pairId, token).ConfigureAwait(false))
+                {
+                    if (entry.SafetyCopy || entry.CreatedAt == default || entry.CreatedAt >= threshold) continue;
+                    if (entry.RunId is { } runId)
+                    {
+                        var name = runId.ToString("N") + ".json";
+                        if (JournalExists(active, name) || JournalExists(journal, name)) continue;
+                    }
+                    DeleteArchive(entry, token);
+                }
+            }
+            // A busy pair or an inaccessible archive is left intact. It still counts against the limit.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static bool JournalExists(string folder, string name)
+    {
+        try
+        {
+            File.GetAttributes(Path.Combine(folder, name));
+            return true;
+        }
+        catch (DirectoryNotFoundException) { return false; }
+        catch (FileNotFoundException)
+        {
+            // Recovery can quarantine an unreadable journal. Its run may still need these versions.
+            return Directory.EnumerateFiles(folder, name + ".corrupt-*").Any();
+        }
+    }
+
     private void Validate(HistoryEntry entry)
     {
         var expected = Path.Combine(Root, entry.PairId.ToString("N"), entry.Id.ToString("N") + ".data");
@@ -21,8 +98,8 @@ public sealed class HistoryStore(string dataDirectory)
     {
         Directory.CreateDirectory(Root);
         // A store is scoped to one serialized application run. Measure once, account for each committed archive.
-        long used = usedBytes ??= Directory.EnumerateFiles(Root, "*.data", SearchOption.AllDirectories).Sum(p => new FileInfo(p).Length);
-        if (used + version.Length > limitBytes) throw new IOException("История заполнена. Освободите место в разделе восстановления; текущий файл не заменён.");
+        long used = usedBytes ??= MeasureUsage(token);
+        if (version.Length > limitBytes - (decimal)used) throw new IOException("История заполнена. Освободите место в разделе восстановления; текущий файл не заменён.");
         var id = Guid.NewGuid(); var folder = Path.Combine(Root, pairId.ToString("N")); Directory.CreateDirectory(folder);
         var archive = Path.Combine(folder, id.ToString("N") + ".data");
         var owned = false;
@@ -46,6 +123,7 @@ public sealed class HistoryStore(string dataDirectory)
             token.ThrowIfCancellationRequested();
             try
             {
+                PathRules.RejectLinks(file);
                 await using var stream = File.OpenRead(file);
                 var entry = await JsonSerializer.DeserializeAsync<HistoryEntry>(stream, StateStore.Json, token).ConfigureAwait(false);
                 if (entry == null || entry.PairId != pairId || Path.ChangeExtension(entry.ArchivePath, ".json") != file) throw new IOException("Недопустимая запись истории.");
@@ -90,11 +168,13 @@ public sealed class HistoryStore(string dataDirectory)
         }
         finally { if (owned && contextAvailable?.Invoke() != false && File.Exists(temporary)) File.Delete(temporary); }
     }
-    public Task DeleteAsync(HistoryEntry entry, CancellationToken token = default) => Task.Run(() =>
+    public Task DeleteAsync(HistoryEntry entry, CancellationToken token = default) => Task.Run(() => DeleteArchive(entry, token), token);
+
+    private void DeleteArchive(HistoryEntry entry, CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); Validate(entry);
         if (File.Exists(entry.ArchivePath)) File.Delete(entry.ArchivePath);
         File.Delete(Path.ChangeExtension(entry.ArchivePath, ".json"));
         usedBytes = null;
-    }, token);
+    }
 }

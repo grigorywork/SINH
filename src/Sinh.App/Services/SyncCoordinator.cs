@@ -13,6 +13,7 @@ internal sealed class SyncCoordinator : IDisposable
     internal Task<MirrorRun?> LoadMirrorAsync(Guid pairId) => Task.Run(() => stateStore.LoadMirrorAsync(pairId));
     private static TaskCompletionSource Completed() { var source = new TaskCompletionSource(); source.SetResult(); return source; }
     private CancellationTokenSource? cancellation;
+    private long? warnedHistoryLimit;
     public SyncCoordinator(MainViewModel model, StateStore? stateStore = null)
     {
         this.stateStore = stateStore ?? new(App.DataDirectory);
@@ -22,6 +23,19 @@ internal sealed class SyncCoordinator : IDisposable
     }
     private static void NotifySelectionSynchronized(int count) =>
         ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("SynchronizedPairs", count), "success");
+    private void ReportHistoryCapacity(HistoryCapacity capacity)
+    {
+        if (!capacity.NearLimit)
+        {
+            warnedHistoryLimit = null;
+            return;
+        }
+        if (warnedHistoryLimit == capacity.LimitBytes && !capacity.WouldExceed) return;
+        warnedHistoryLimit = capacity.LimitBytes;
+        var message = Localizer.Format(capacity.WouldExceed ? "HistoryWouldExceed" : "HistoryNearLimit",
+            Localizer.FileSize(capacity.UsedBytes), Localizer.FileSize(capacity.LimitBytes), Localizer.FileSize(capacity.IncomingBytes));
+        ((App)System.Windows.Application.Current).Notify("История и восстановление", message, "warning");
+    }
     private void SettingsChanged(object? sender, Sinh.Settings.AppSettings settings)
     {
         System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
@@ -112,7 +126,12 @@ internal sealed class SyncCoordinator : IDisposable
             var maxBytes = limits.Length > 0 ? limits.Min(l => l.MaxFileBytes) : long.MaxValue; var maxName = limits.Length > 0 ? limits.Min(l => l.MaxComponentLength) : int.MaxValue;
             var archive = settings.ArchiveSmallFiles ? new ArchiveTransferOptions(settings.ArchiveMinimumFiles, settings.ArchiveMinimumMiB * 1048576L) : null;
             var options = new ExecutionOptions(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB,
-                mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive) { ReverseBaseline = reversed };
+                mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive)
+            {
+                ReverseBaseline = reversed,
+                HistoryRetentionDays = settings.HistoryRetentionDays,
+                HistoryCapacityProgress = new Progress<HistoryCapacity>(ReportHistoryCapacity)
+            };
             var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, options, progress, cts.Token));
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = fingerprint } : p).ToArray() });
             try

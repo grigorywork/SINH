@@ -71,7 +71,10 @@ internal sealed class Localizer : INotifyPropertyChanged
             "PlanSummary" => english ? "Operations: {0} · Deletions: {1} · Copy: {2} · Conflicts: {3}\nSource ({6}): {4}\nDestination ({7}): {5}" : "Операций: {0} · Удалений: {1} · Копирование: {2} · Конфликтов: {3}\nИсточник ({6}): {4}\nНазначение ({7}): {5}",
             "ImportSummary" => english ? "Replace settings? Profiles: {0}; unavailable or invalid paths: {1}. All profiles will be paused; automatic runs and deletions disabled. Current settings will be backed up." : "Заменить настройки? Пар: {0}; недоступных или недопустимых путей: {1}. Все пары будут на паузе; автоматика и удаления выключены. Текущие настройки сохранятся отдельной копией.",
             "About" => "SITHI {0}",
-            "HistoryIntro" => english ? "History for “{0}” · shared limit {1} MiB. Stored on this computer. Versions are kept until manually deleted." : "История пары «{0}» · лимит всей истории {1} МиБ. Хранится на этом компьютере. Версии сохраняются до удаления вручную.",
+            "HistoryIntro" => english ? "File history for “{0}” · stored on this computer" : "История файлов пары «{0}» · хранится на этом компьютере",
+            "HistoryUsage" => english ? "All history · {0} of {1}" : "Вся история · {0} из {1}",
+            "HistoryNearLimit" => english ? "History is nearing its limit. {0} of {1} used. This sync needs {2} more." : "История близка к лимиту. Занято {0} из {1}. Для этой синхронизации нужно ещё {2}.",
+            "HistoryWouldExceed" => english ? "History may run out of space. {0} of {1} used. This sync needs {2} more." : "История может переполниться. Занято {0} из {1}. Для этой синхронизации нужно ещё {2}.",
             _ => T(key)
         };
         if (key == "StagePath" && args.Length > 0) args[0] = T(args[0]?.ToString() ?? "");

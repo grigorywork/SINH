@@ -108,8 +108,13 @@ internal static class BackgroundChecks
         Directory.Delete(pair.Destination);
         Require(clock.FireTimers(TimeSpan.FromSeconds(60)) == 1 && calls == 1, "Timed fallback missed unplugged destination");
         Directory.CreateDirectory(pair.Destination);
-        scheduler.RequestProbe();
-        Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 2, "Device notification did not expedite the next probe");
+        using (var notifications = new DeviceNotificationAudit(scheduler.RequestProbe))
+        {
+            notifications.DeliverSimulatedChange();
+            Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 2,
+                "The hidden Win32 listener did not expedite the next probe");
+        }
+        Console.WriteLine("PASS a simulated native device message reached the scheduler via a hidden Win32 window without creating a WPF handle");
         await store.UpdateAsync(s => s with { Pairs = [pair with { WatchChanges = false, IntervalMinutes = 15 }] });
         Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && clock.FireTimers(TimeSpan.FromMinutes(10)) == 0,
             "Scheduled-only profile woke before its deadline");

@@ -47,6 +47,8 @@ internal static class PresentationChecks
         group.Expanded = true; await Layout(window); model.Selected = model.Pairs[0];
         var compact = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;
         Require(compact >= 40, "Compact view shrank touch targets");
+        // Let Material Design finish expanding the group before capturing the palettes.
+        if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));
         var original = store.Current.Appearance;
         var frame = (Border)window.FindName("PairsFrame");
         Require(frame.CornerRadius.TopLeft == 10 && frame.BorderThickness.Left == 1, "The rounded list frame is missing");

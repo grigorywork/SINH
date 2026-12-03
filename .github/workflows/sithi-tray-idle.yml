@@ -1,4 +1,4 @@
-name: SITHI Windows tray idle measurement
+name: SITHI Windows hidden handle audit
 on:
   push:
     branches: [audit/sithi-tray-idle-2026-12-03]
@@ -19,17 +19,31 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ebaf6225faa207cb7968424370a673c8804a97b6
+          ref: b20c3c164d3b06ef1ae354342a2abf3d2358f800
           path: sithi-baseline
           persist-credentials: false
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           global-json-file: sithi-source/global.json
-      - name: Measure both SITHI builds in a hidden tray session
+      - name: Isolate early handle creation in a disposable build
         shell: pwsh
-        run: ./scripts/Measure-PowerIdle.ps1 -Baseline ./sithi-baseline -Candidate ./sithi-source -Output ./artifacts/sithi-tray-idle.json -Tray
+        run: |
+          $path = (Resolve-Path sithi-source/src/Sinh.App/App.xaml.cs).Path
+          $original = Get-Content -LiteralPath $path -Raw
+          $line = '            new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();'
+          if ([regex]::Matches($original, [regex]::Escape($line)).Count -ne 1) {
+            throw 'The expected startup call is missing or repeated.'
+          }
+          [IO.File]::WriteAllText($path, $original.Replace($line, '            // Isolated audit variant: leave the WPF handle uninitialized until the window opens.'))
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          git -C sithi-source diff -- src/Sinh.App/App.xaml.cs | Set-Content artifacts/variant.patch
+      - name: Measure the original and audit variant in the tray
+        shell: pwsh
+        run: ./scripts/Measure-PowerIdle.ps1 -Baseline ./sithi-baseline -Candidate ./sithi-source -Output ./artifacts/sithi-tray-handle-ab.json -Tray
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-tray-idle
-          path: artifacts/sithi-tray-idle.json
+          name: sithi-tray-handle-audit
+          path: |
+            artifacts/sithi-tray-handle-ab.json
+            artifacts/variant.patch

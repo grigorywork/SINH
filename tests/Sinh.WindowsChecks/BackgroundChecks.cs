@@ -87,6 +87,8 @@ internal static class BackgroundChecks
 
     private static async Task VerifyWakeupsAsync(SettingsStore store, FolderPair pair, string data)
     {
+        var target = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(pair.Destination)!, "timer-target")).FullName;
+        pair = pair with { Destination = target };
         await store.UpdateAsync(s => s with { Pairs = [pair with { WatchChanges = false, AutoOnConnect = true }] });
         var clock = new TestClock();
         var onBattery = false;

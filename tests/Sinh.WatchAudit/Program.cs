@@ -92,6 +92,32 @@ static async Task VerifySaveAsync(DirectoryInfo fixture, string label, TimeSpan 
     if (calls != beforeOfficeLock + 1)
         throw new InvalidOperationException($"{label}: could not reproduce a scheduler attempt triggered by an Office lock file.");
     Console.WriteLine($"REPRO {label}: a lock file alone woke the sync scheduler (extension filter: {filter}).");
+
+    var pending = Path.Combine(isolated.FullName, "pending-save.tmp");
+    await File.WriteAllTextAsync(pending, "saved document fixture with updated content");
+    await ExpectOneAsync("replacing a saved document by rename", () =>
+        File.Move(pending, Path.Combine(source, "saved.xlsx"), overwrite: true));
+
+    var ordinaryDirectory = Path.Combine(source, "~$project.xlsx");
+    await ExpectOneAsync("creating an ordinary directory with an Office-like prefix", () =>
+        Directory.CreateDirectory(ordinaryDirectory));
+    await ExpectOneAsync("removing an ordinary directory with an Office-like prefix", () =>
+        Directory.Delete(ordinaryDirectory));
+
+    async Task ExpectOneAsync(string operation, Action change)
+    {
+        clock.Advance(TimeSpan.FromSeconds(31));
+        var previousCalls = calls;
+        change();
+        using var waitForChange = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (clock.Remaining > debounce)
+            await Task.Delay(TimeSpan.FromMilliseconds(20), waitForChange.Token);
+        await Task.Delay(TimeSpan.FromMilliseconds(150));
+        clock.Advance(debounce + TimeSpan.FromSeconds(1));
+        if (calls != previousCalls + 1)
+            throw new InvalidOperationException($"{label}: {operation} did not cause exactly one scheduled attempt.");
+        Console.WriteLine($"PASS {label}: {operation} triggered one scheduled comparison (extension filter: {filter}).");
+    }
 }
 
 internal sealed class SplitClock : TimeProvider

@@ -1,4 +1,4 @@
-name: SITHI Windows appearance cycle and scheduler audit
+name: SITHI Windows file events and backup timer audit
 on:
   push:
     branches: [audit/sithi-watch-checks-2026-12-03]
@@ -22,6 +22,11 @@ jobs:
           git rev-parse HEAD | Set-Content artifacts/watch-audit/commit.txt
           & dotnet run --project tests/Sinh.WatchAudit -c Release 2>&1 | Tee-Object -FilePath artifacts/watch-audit/checks.log
           if ($LASTEXITCODE -ne 0) { throw "Watch audit failed ($LASTEXITCODE)." }
+      - name: Observe the backup cadence in an isolated Windows process
+        shell: pwsh
+        run: |
+          & dotnet run --project tests/Sinh.BackupAudit -c Release 2>&1 | Tee-Object -FilePath artifacts/watch-audit/backup-cadence.log
+          if ($LASTEXITCODE -ne 0) { throw "Backup audit failed ($LASTEXITCODE)." }
       - name: Check native frame and keyboard focus in real WPF
         shell: pwsh
         run: |

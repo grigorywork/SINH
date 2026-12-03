@@ -1,0 +1,41 @@
+name: Compare SITHI idle with live folder watchers
+on:
+  push:
+    branches: [audit/sithi-power-2026-12-03]
+permissions:
+  contents: read
+concurrency:
+  group: sithi-live-watch-idle-2026-12-03
+  cancel-in-progress: false
+env:
+  AUDIT_SOURCE: b20c3c164d3b06ef1ae354342a2abf3d2358f800
+  BASELINE_SOURCE: ebaf6225faa207cb7968424370a673c8804a97b6
+jobs:
+  idle:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.AUDIT_SOURCE }}
+          path: sithi-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.BASELINE_SOURCE }}
+          path: sithi-baseline
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: sithi-source/global.json
+      - name: Compare live Windows CPU and memory on one runner
+        shell: pwsh
+        run: ./scripts/Measure-WatchedIdle.ps1 -Baseline ./sithi-baseline -Candidate ./sithi-source -Output ./artifacts/sithi-watched-idle.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-watched-idle
+          path: artifacts/sithi-watched-idle.json

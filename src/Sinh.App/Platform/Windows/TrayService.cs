@@ -38,8 +38,8 @@ internal sealed class TrayService : IDisposable
     internal void Notify(string title, string message, string kind)
     {
         var s = store.Current;
-        if (kind == "success" && !s.NotifySuccess || kind == "error" && !s.NotifyError || kind == "conflict" && !s.NotifyConflict) return;
-        tray.ShowBalloonTip(5000, "SITHI · " + Localizer.T(title), message.Length > 240 ? message[..240] : message, kind == "error" ? Forms.ToolTipIcon.Error : kind == "conflict" ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
+        if (kind == "success" && !s.NotifySuccess || kind is ("error" or "warning") && !s.NotifyError || kind == "conflict" && !s.NotifyConflict) return;
+        tray.ShowBalloonTip(5000, "SITHI · " + Localizer.T(title), message.Length > 240 ? message[..240] : message, kind == "error" ? Forms.ToolTipIcon.Error : kind is "conflict" or "warning" ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
     }
     public void Dispose() { store.Changed -= SettingsChanged; tray.Visible = false; var icon = tray.Icon; var menu = tray.ContextMenuStrip; tray.Dispose(); icon?.Dispose(); menu?.Dispose(); }
 }

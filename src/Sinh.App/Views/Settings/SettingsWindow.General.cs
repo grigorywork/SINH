@@ -64,7 +64,6 @@ public sealed partial class SettingsWindow
         Numeric(panel, "Упаковка: минимум файлов", store.Current.ArchiveMinimumFiles, 1, 1000000, v => Save(s => s with { ArchiveMinimumFiles = v }));
         Numeric(panel, "Упаковка: минимум всего, МиБ", store.Current.ArchiveMinimumMiB, 1, 1048576, v => Save(s => s with { ArchiveMinimumMiB = v }));
         Numeric(panel, "Контрольная сверка, мин", store.Current.ScanMinutes, 1, 1440, v => Save(s => s with { ScanMinutes = v }));
-        Numeric(panel, "История, МиБ", (int)store.Current.HistoryLimitMiB, 16, 1048576, v => Save(s => s with { HistoryLimitMiB = v }));
         Numeric(panel, "Журнал, дней", store.Current.LogDays, 1, 3650, v => Save(s => s with { LogDays = v }));
         return panel;
     }

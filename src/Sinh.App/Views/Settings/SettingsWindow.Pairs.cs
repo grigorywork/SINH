@@ -91,7 +91,11 @@ public sealed partial class SettingsWindow
 
     private UIElement HistoryPanel()
     {
-        var panel = new StackPanel(); var picker = PairPicker(panel);
+        var panel = new StackPanel();
+        Numeric(panel, "Лимит всей истории файлов, МиБ", (int)store.Current.HistoryLimitMiB, 16, 1048576, v => Save(s => s with { HistoryLimitMiB = v }));
+        Numeric(panel, "Хранить версии, дней · 0 — вручную", store.Current.HistoryRetentionDays, 0, 3650, v => Save(s => s with { HistoryRetentionDays = v }));
+        panel.Children.Add(Text("При синхронизации старые версии удаляются автоматически по заданному сроку хранения."));
+        var picker = PairPicker(panel);
         var open = new Button { Content = "История и восстановление", HorizontalAlignment = HorizontalAlignment.Left }; panel.Children.Add(open);
         open.Click += (_, _) =>
         {

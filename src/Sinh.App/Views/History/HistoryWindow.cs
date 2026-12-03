@@ -16,16 +16,24 @@ public sealed class HistoryWindow : Window
     }
     private readonly DataGrid table = new() { IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false, EnableRowVirtualization = true };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly HistoryStore history = new(App.DataDirectory);
+    private readonly TextBlock usage = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 8) };
+    private readonly HistoryStore history;
     private readonly FolderPair pair;
     private readonly long limit;
     private readonly MirrorRun? mirror;
     private readonly CancellationTokenSource cancellation = new();
-    public HistoryWindow(FolderPair pair, long limit, MirrorRun? mirror = null)
+    public HistoryWindow(FolderPair pair, long limit, MirrorRun? mirror = null) : this(pair, limit, new HistoryStore(App.DataDirectory), mirror) { }
+
+    internal HistoryWindow(FolderPair pair, long limit, HistoryStore history, MirrorRun? mirror = null)
     {
+        this.history = history;
         this.pair = pair; this.limit = limit; this.mirror = mirror; Title = mirror == null ? "SITHI — история файлов" : Localizer.T("Восстановление после зеркала"); Width = 960; Height = 600; MinWidth = 600; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var grid = new Grid { Margin = new Thickness(24) }; grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); grid.RowDefinitions.Add(new()); grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); Content = grid;
-        status.Text = mirror == null ? Localizer.Format("HistoryIntro", pair.Name, limit / 1048576) : Localizer.Format("MirrorHistoryIntro", pair.Name, mirror.CompletedAt.ToLocalTime().ToString("g")); grid.Children.Add(status);
+        status.Text = mirror == null ? Localizer.Format("HistoryIntro", pair.Name) : Localizer.Format("MirrorHistoryIntro", pair.Name, mirror.CompletedAt.ToLocalTime().ToString("g"));
+        var heading = new StackPanel();
+        heading.Children.Add(status);
+        heading.Children.Add(usage);
+        grid.Children.Add(heading);
         table.Columns.Add(new DataGridTextColumn { Header = "Дата", Binding = new Binding("CreatedAt") { StringFormat = "g" }, Width = 160 }); table.Columns.Add(new DataGridTextColumn { Header = "Исходный путь", Binding = new Binding("OriginalPath"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) }); table.Columns.Add(new DataGridTextColumn { Header = "Байт", Binding = new Binding("Version.Length"), Width = 100 }); Grid.SetRow(table, 1); grid.Children.Add(table);
         table.Columns.Add(new DataGridTextColumn { Header = "Тип", Binding = new Binding("Kind"), Width = 160 });
         var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) }; Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
@@ -65,17 +73,21 @@ public sealed class HistoryWindow : Window
     {
         try
         {
-            table.ItemsSource = await Task.Run(async () =>
+            var (rows, capacity) = await Task.Run(async () =>
             {
                 var entries = await history.ListAsync(pair.Id, cancellation.Token, mirror?.RunId);
                 var mounts = WindowsVolumes.Mounts();
                 var a = WindowsVolumes.ResolveSide(pair, false, mounts) ?? pair.Source;
                 var b = WindowsVolumes.ResolveSide(pair, true, mounts) ?? pair.Destination;
-                return entries.Select(entry => new HistoryRow(entry,
+                var rows = entries.Select(entry => new HistoryRow(entry,
                     entry.RootIdentity != null && entry.RootIdentity == WindowsVolumes.StableSource(pair) ? System.IO.Path.Combine(a, entry.Version.RelativePath)
                     : entry.RootIdentity != null && entry.RootIdentity == WindowsVolumes.StableDestination(pair) ? System.IO.Path.Combine(b, entry.Version.RelativePath)
                     : entry.OriginalPath)).ToArray();
+                return (rows, history.GetCapacity(limit, cancellation.Token));
             });
+            table.ItemsSource = rows;
+            usage.Text = Localizer.Format("HistoryUsage", Localizer.FileSize(capacity.UsedBytes), Localizer.FileSize(capacity.LimitBytes));
+            if (capacity.NearLimit) usage.Text += " " + Localizer.T("История близка к лимиту.");
             if (mirror != null && table.Items.Count == 0) status.Text = Localizer.T("Сохранённых версий этого запуска нет.");
             if (history.Warnings.Count > 0) status.Text = Localizer.T("Некоторые записи истории повреждены. Оригиналы сохранены:") + "\n" + string.Join("\n", history.Warnings.Take(3));
         }

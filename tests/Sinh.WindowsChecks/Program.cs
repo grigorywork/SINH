@@ -144,6 +144,7 @@ internal static class Program
         Console.WriteLine("PASS ten embedded font families contain Cyrillic and Latin glyphs");
         await SelectionChecks.RunAsync(store, model, window, directory);
         await FailureChecks.RunAsync(model, directory);
+        await HistoryChecks.RunAsync(store, window, directory);
         await PresentationChecks.RunAsync(store, model, window, directory);
         await BackgroundChecks.RunAsync(directory);
         await ManualPlanChecks.RunAsync(directory);

@@ -150,7 +150,8 @@ public sealed class SettingsStore : IDisposable
             ScanMinutes = Math.Clamp(x.ScanMinutes, 1, 1440),
             LogDays = Math.Clamp(x.LogDays, 1, 3650),
             ConfigurationBackupDays = x.ConfigurationBackupDays is 0 or 1 or 3 or 10 or 30 ? x.ConfigurationBackupDays : 0,
-            HistoryLimitMiB = Math.Clamp(x.HistoryLimitMiB, 16, 1048576)
+            HistoryLimitMiB = Math.Clamp(x.HistoryLimitMiB, 16, 1048576),
+            HistoryRetentionDays = Math.Clamp(x.HistoryRetentionDays, 0, 3650)
         };
     }
     private static IReadOnlyList<FolderPair> FreezePairs(IReadOnlyList<FolderPair>? pairs, AppSettings? previous)

@@ -68,4 +68,5 @@ public sealed record AppSettings
     public int LogDays { get; init; } = 30;
     public int ConfigurationBackupDays { get; init; }
     public long HistoryLimitMiB { get; init; } = 4096;
+    public int HistoryRetentionDays { get; init; }
 }

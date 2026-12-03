@@ -166,11 +166,15 @@ internal static class PresentationChecks
             await Layout(settings);
             var section = Program.Children<Expander>(settings).Single(e => Equals(e.Header, Localizer.T("Пары папок")));
             section.IsExpanded = true;
-            await Layout(settings);
-            var picker = Program.Children<ComboBox>(section).Single();
+            using (var loaded = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                while (section.Content is not StackPanel { IsLoaded: true, IsVisible: true })
+                    await Task.Delay(20, loaded.Token);
+            var panel = (StackPanel)section.Content;
+            var picker = panel.Children.OfType<ComboBox>().Single();
             picker.SelectedIndex = 1;
             var selected = ((FolderPair)picker.SelectedItem).Id;
-            var button = Program.Children<Button>(section).Single(b => AutomationProperties.GetName(b) == Localizer.T("Действия для всех пар"));
+            var button = panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>()
+                .Single(b => AutomationProperties.GetName(b) == Localizer.T("Действия для всех пар"));
             Require(Equals(button.ToolTip, Localizer.T("Действия для всех пар")) && button.MinHeight >= 40 && button.Focusable,
                 "Bulk USB options lost their accessible name, tooltip or hit area");
             const string enable = "Включить запуск при подключении USB для всех пар";

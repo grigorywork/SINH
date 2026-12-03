@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Sinh.Core;
@@ -56,7 +57,7 @@ public sealed class HistoryStore(string dataDirectory)
             {
                 PathRules.RejectLinks(folder);
                 await using var lease = state.OpenPairLease(pairId);
-                foreach (var entry in await ListAsync(pairId, token).ConfigureAwait(false))
+                await foreach (var entry in ReadEntriesAsync(pairId, null, token).ConfigureAwait(false))
                 {
                     if (entry.SafetyCopy || entry.CreatedAt == default || entry.CreatedAt >= threshold) continue;
                     if (entry.RunId is { } runId)
@@ -116,23 +117,31 @@ public sealed class HistoryStore(string dataDirectory)
     public async Task<IReadOnlyList<HistoryEntry>> ListAsync(Guid pairId, CancellationToken token = default, Guid? runId = null)
     {
         warnings.Clear();
-        var folder = Path.Combine(Root, pairId.ToString("N")); if (!Directory.Exists(folder)) return [];
         var result = new List<HistoryEntry>();
+        await foreach (var entry in ReadEntriesAsync(pairId, runId, token).ConfigureAwait(false)) result.Add(entry);
+        return result.OrderByDescending(e => e.CreatedAt).ToArray();
+    }
+
+    private async IAsyncEnumerable<HistoryEntry> ReadEntriesAsync(Guid pairId, Guid? runId, [EnumeratorCancellation] CancellationToken token)
+    {
+        var folder = Path.Combine(Root, pairId.ToString("N"));
+        if (!Directory.Exists(folder)) yield break;
         foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
         {
             token.ThrowIfCancellationRequested();
+            HistoryEntry? valid = null;
             try
             {
                 PathRules.RejectLinks(file);
                 await using var stream = File.OpenRead(file);
                 var entry = await JsonSerializer.DeserializeAsync<HistoryEntry>(stream, StateStore.Json, token).ConfigureAwait(false);
                 if (entry == null || entry.PairId != pairId || Path.ChangeExtension(entry.ArchivePath, ".json") != file) throw new IOException("Недопустимая запись истории.");
-                if (runId == null || entry.RunId == runId) { Validate(entry); result.Add(entry); }
+                if (runId == null || entry.RunId == runId) { Validate(entry); valid = entry; }
             }
             catch (Exception ex) when (ex is JsonException or IOException or ArgumentException or UnauthorizedAccessException)
             { warnings.Add(Path.GetFileName(file) + ": " + ex.Message); }
+            if (valid != null) yield return valid;
         }
-        return result.OrderByDescending(e => e.CreatedAt).ToArray();
     }
     public async Task RestoreAsync(HistoryEntry entry, string[] allowedRoots, long limitBytes, CancellationToken token = default, Func<bool>? contextAvailable = null)
     {

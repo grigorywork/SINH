@@ -4,6 +4,8 @@ public sealed record ExecutionOptions(bool History = true, long HistoryLimitByte
 {
     // Preserve the profile's original direction after applying a temporarily reversed plan.
     public bool ReverseBaseline { get; init; }
+    public int HistoryRetentionDays { get; init; }
+    public IProgress<HistoryCapacity>? HistoryCapacityProgress { get; init; }
 }
 
 public sealed class SyncExecutor
@@ -29,8 +31,11 @@ public sealed class SyncExecutor
         void CheckContext() { if (options.ContextAvailable?.Invoke() == false) throw new IOException("Носитель отключён или на его месте появился другой диск. Операция остановлена."); }
         CheckContext();
         ValidatePlan(plan, options);
+        var runId = Guid.NewGuid();
+        var history = new OperationHistory(plan, options, store.DirectoryPath, runId);
+        await history.PrepareAsync(token).ConfigureAwait(false);
         await using var lease = store.OpenPairLease(request.PairId);
-        var runId = Guid.NewGuid(); var run = runId.ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run);
+        var run = runId.ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run);
         var journalPath = Path.Combine(store.DirectoryPath, "journal", "active", run + ".json");
         var journal = new JournalState(request.PairId, request.Source, request.Destination, "Подготовка", 0,
             plan.Operations.Count, null, SourceIdentity: request.SourceIdentity, DestinationIdentity: request.DestinationIdentity,
@@ -57,7 +62,6 @@ public sealed class SyncExecutor
             await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
             var payloads = await PayloadSources.PrepareAsync(plan, work, options, progress, token).ConfigureAwait(false);
             if (payloads.Staged) await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
-            var history = new OperationHistory(plan, options, store.DirectoryPath, runId);
             if (transfer.Next != null) await PreparePackageAsync().ConfigureAwait(false);
             var lastProgress = Environment.TickCount64;
             foreach (var operation in plan.Operations)

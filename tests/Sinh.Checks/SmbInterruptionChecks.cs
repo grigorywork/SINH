@@ -79,7 +79,7 @@ internal static class SmbInterruptionChecks
         File.WriteAllText(Path.Combine(fixture, "failure-observed"), "");
         WaitFor(fixture, "reconnected", token);
 
-        await executor.RecoverAsync(token);
+        Require(await executor.RecoverAsync(token) == 1, "The interrupted transfer journal was not recovered.");
         Require(!Directory.EnumerateFiles(physical, ".sinh-*.tmp").Any(),
             "Recovery left an owned temporary transfer in the reconnected share.");
         var refreshed = await comparer.CompareAsync(request, cancellationToken: token);

@@ -45,6 +45,9 @@ try {
     $client = Start-Process dotnet -ArgumentList $arguments -WorkingDirectory $root -PassThru `
         -RedirectStandardOutput (Join-Path $report 'client.log') -RedirectStandardError (Join-Path $report 'errors.log')
     Wait-ForSignal 'ready-to-disconnect'
+    $partial = @(Get-ChildItem -LiteralPath (Join-Path $shareDirectory 'copy') -Filter '.sinh-*.tmp' -File)
+    if ($partial.Count -ne 1) { throw 'The client did not create the expected transfer temporary.' }
+    Write-Host "Cutting SMB after $(Get-Content -LiteralPath (Join-Path $fixture 'ready-to-disconnect')) bytes of a 4 MiB transfer."
     Remove-TestShare
     New-Item -ItemType File -Path (Join-Path $fixture 'disconnected') | Out-Null
     Wait-ForSignal 'failure-observed'

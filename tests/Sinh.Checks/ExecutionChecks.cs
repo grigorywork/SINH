@@ -106,7 +106,7 @@ internal static class ExecutionChecks
         await check("cancel during large copy preserves original", async () =>
         {
             var (a, b, data) = Roots(); var ap = Path.Combine(a, "large.bin"); await File.WriteAllBytesAsync(ap, new byte[8 * 1024 * 1024]); await File.WriteAllTextAsync(Path.Combine(b, "large.bin"), "old"); var r = new SyncRequest(Guid.NewGuid(), a, b); var plan = await new ComparisonService().CompareAsync(r);
-            using var cts = new CancellationTokenSource(); var progress = new InlineProgress(p => { if (p.Stage == "Копирование" && p.Completed > 0) cts.Cancel(); }); var cancelled = false;
+            using var cts = new CancellationTokenSource(); var progress = new CallbackProgress<SyncProgress>(p => { if (p.Stage == "Копирование" && p.Completed > 0) cts.Cancel(); }); var cancelled = false;
             try { await new SyncExecutor(new(data)).ApplyAsync(plan, new(SpeedLimitMiB: 4), progress, cts.Token); } catch (OperationCanceledException) { cancelled = true; }
             require(cancelled, "Cancellation ignored"); require(await File.ReadAllTextAsync(Path.Combine(b, "large.bin")) == "old", "Cancelled copy damaged original"); require(!Directory.GetFiles(b, "*.tmp").Any(), "Temporary destination left behind");
         });
@@ -114,7 +114,7 @@ internal static class ExecutionChecks
         {
             var (a, b, data) = Roots(); await File.WriteAllBytesAsync(Path.Combine(a, "large.bin"), new byte[2 * 1024 * 1024]);
             var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b)); var observed = false;
-            var progress = new InlineProgress(p =>
+            var progress = new CallbackProgress<SyncProgress>(p =>
             {
                 if (p.Stage != "Копирование" || p.Completed <= 0) return;
                 observed = true;
@@ -128,7 +128,7 @@ internal static class ExecutionChecks
             var (a, b, data) = Roots(); Directory.CreateDirectory(Path.Combine(a, "Folder")); Directory.CreateDirectory(Path.Combine(b, "folder"));
             await File.WriteAllBytesAsync(Path.Combine(a, "Folder", "big.bin"), new byte[2 * 1024 * 1024]); await File.WriteAllTextAsync(Path.Combine(b, "folder", "extra.txt"), "USB extra");
             var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b)); var observed = false;
-            var progress = new InlineProgress(p =>
+            var progress = new CallbackProgress<SyncProgress>(p =>
             {
                 if (p.Stage != "Копирование" || p.Completed <= 0) return; observed = true;
                 var staged = Directory.EnumerateFiles(Path.Combine(data, "work"), "*.data", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
@@ -141,7 +141,7 @@ internal static class ExecutionChecks
         {
             var (a, b, data) = Roots(); Directory.CreateDirectory(Path.Combine(a, "Folder")); Directory.CreateDirectory(Path.Combine(b, "folder")); var original = Path.Combine(b, "folder", "unique.txt"); await File.WriteAllTextAsync(original, "unique USB data");
             var version = await TreeScanner.ReadFileAsync(original, Path.Combine("folder", "unique.txt")); var request = new SyncRequest(Guid.NewGuid(), a, b); var plan = await new ComparisonService().CompareAsync(request); using var cts = new CancellationTokenSource(); var cancelled = false;
-            try { await new SyncExecutor(new(data)).ApplyAsync(plan, new(History: false), new InlineProgress(p => { if (p.Stage == "Применение" && p.Completed >= 1) cts.Cancel(); }), cts.Token); } catch (OperationCanceledException) { cancelled = true; }
+            try { await new SyncExecutor(new(data)).ApplyAsync(plan, new(History: false), new CallbackProgress<SyncProgress>(p => { if (p.Stage == "Применение" && p.Completed >= 1) cts.Cancel(); }), cts.Token); } catch (OperationCanceledException) { cancelled = true; }
             var visible = await new TreeScanner().ScanAsync(b); var versions = await new HistoryStore(data).ListAsync(request.PairId);
             require(cancelled && (visible.Entries.Values.Any(e => e.SameContent(version)) || versions.Any(e => e.Version.SameContent(version))), "Cancellation lost the only USB extra version while history was disabled");
             var safety = versions.Single(e => e.Version.SameContent(version)); require(safety.SafetyCopy, "Interrupted transfer not labelled as a safety copy");
@@ -162,6 +162,65 @@ internal static class ExecutionChecks
             var (a, b, data) = Roots(); await File.WriteAllTextAsync(Path.Combine(a, "f"), "new"); await File.WriteAllTextAsync(Path.Combine(b, "f"), "old version"); var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b)); var failed = false;
             try { await new SyncExecutor(new(data)).ApplyAsync(plan, new(HistoryLimitBytes: 1)); } catch (IOException) { failed = true; }
             require(failed && await File.ReadAllTextAsync(Path.Combine(b, "f")) == "old version", "History overflow damaged original");
+        });
+        await check("history reports projected capacity before replacing a file", async () =>
+        {
+            var (a, b, data) = Roots();
+            await File.WriteAllTextAsync(Path.Combine(a, "f"), "new");
+            var target = Path.Combine(b, "f");
+            await File.WriteAllTextAsync(target, "1234567890");
+            var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b));
+            HistoryCapacity? report = null;
+            var calledBeforeWrite = false;
+            var progress = new CallbackProgress<HistoryCapacity>(capacity =>
+            {
+                report = capacity;
+                calledBeforeWrite = File.ReadAllText(target) == "1234567890";
+            });
+            await new SyncExecutor(new(data)).ApplyAsync(plan, new(HistoryLimitBytes: 11) { HistoryCapacityProgress = progress });
+            require(calledBeforeWrite && report is { NearLimit: true, WouldExceed: false, UsedBytes: 0, IncomingBytes: 10 },
+                "Projected warning was missing, late or miscalculated");
+            require(new HistoryCapacity(85, 100).NearLimit && !new HistoryCapacity(84, 100).NearLimit &&
+                !new HistoryCapacity(85, 100, 15).WouldExceed && new HistoryCapacity(85, 100, 16).WouldExceed,
+                "History warning and quota boundaries disagree");
+        });
+        await check("opt-in retention frees quota and preserves safety, active and recent versions", async () =>
+        {
+            var (a, b, data) = Roots();
+            var request = new SyncRequest(Guid.NewGuid(), a, b);
+            var comparison = new ComparisonService();
+            var executor = new SyncExecutor(new(data));
+            var oldFile = Path.Combine(b, "f");
+            await File.WriteAllTextAsync(Path.Combine(a, "f"), "next");
+            await File.WriteAllTextAsync(oldFile, "previous");
+            var version = await TreeScanner.ReadFileAsync(oldFile, "f");
+            var history = new HistoryStore(data);
+            var activeRun = Guid.NewGuid();
+            var otherPair = Guid.NewGuid();
+            var expired = await history.ArchiveAsync(otherPair, oldFile, version, 100, default);
+            var safety = await history.ArchiveAsync(request.PairId, oldFile, version, 100, default, safetyCopy: true);
+            var active = await history.ArchiveAsync(request.PairId, oldFile, version, 100, default, runId: activeRun);
+            var recent = await history.ArchiveAsync(request.PairId, oldFile, version, 100, default);
+            foreach (var entry in new[] { expired, safety, active })
+                await File.WriteAllTextAsync(Path.ChangeExtension(entry.ArchivePath, ".json"),
+                    System.Text.Json.JsonSerializer.Serialize(entry with { CreatedAt = DateTimeOffset.UtcNow.AddDays(-45) }));
+            var journal = Path.Combine(data, "journal", "active", activeRun.ToString("N") + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+            await File.WriteAllTextAsync(journal, System.Text.Json.JsonSerializer.Serialize(new JournalState(request.PairId, a, b, "Применение", 0, 1, null)));
+            var plan = await comparison.CompareAsync(request);
+            try
+            {
+                await executor.ApplyAsync(plan, new(HistoryLimitBytes: 32));
+                throw new Exception("Default retention made space without permission");
+            }
+            catch (IOException ex) when (ex.Message.StartsWith("История заполнена")) { }
+            require(File.Exists(expired.ArchivePath) && await File.ReadAllTextAsync(oldFile) == "previous", "Disabled retention deleted data");
+            await executor.ApplyAsync(plan, new(HistoryLimitBytes: 32) { HistoryRetentionDays = 30 });
+            require(await File.ReadAllTextAsync(oldFile) == "next" && !File.Exists(expired.ArchivePath) &&
+                !File.Exists(Path.ChangeExtension(expired.ArchivePath, ".json")) &&
+                new[] { safety, active, recent }.All(entry => File.Exists(entry.ArchivePath)),
+                "Retention deleted protected versions or failed to free space");
+            require(history.GetCapacity(32).UsedBytes == 32, "Quota usage disagrees with retained archives");
         });
         await check("case aliases cannot bypass type replacement permissions or concrete review", async () =>
         {
@@ -200,7 +259,7 @@ internal static class ExecutionChecks
             await File.WriteAllBytesAsync(source, new byte[2 * 1024 * 1024]); await File.WriteAllTextAsync(target, "original");
             var request = new SyncRequest(Guid.NewGuid(), a, b); var plan = await new ComparisonService().CompareAsync(request);
             var attempted = false; var blocked = false; var failed = false;
-            var progress = new InlineProgress(p =>
+            var progress = new CallbackProgress<SyncProgress>(p =>
             {
                 if (attempted || p.Stage != "Копирование" && p.Stage != "Подготовка копии") return;
                 attempted = true;
@@ -219,5 +278,5 @@ internal static class ExecutionChecks
             require(await new SyncExecutor(new(data)).RecoverAsync() == 1, "Unfinished run not detected"); require(!File.Exists(tempFile) && File.Exists(Path.Combine(b, "user.tmp")), "Recovery touched unrelated files");
         });
     }
-    private sealed class InlineProgress(Action<SyncProgress> report) : IProgress<SyncProgress> { public void Report(SyncProgress value) => report(value); }
+    private sealed class CallbackProgress<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }
 }

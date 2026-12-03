@@ -1,0 +1,29 @@
+name: SITHI scheduled and watched folders audit
+on:
+  push:
+    branches: [audit/sithi-watch-checks-2026-12-03]
+permissions:
+  contents: read
+jobs:
+  watch-audit:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Reproduce scheduling observations with native Windows folder notifications
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/watch-audit | Out-Null
+          git rev-parse HEAD | Set-Content artifacts/watch-audit/commit.txt
+          & dotnet run --project tests/Sinh.WatchAudit -c Release 2>&1 | Tee-Object -FilePath artifacts/watch-audit/checks.log
+          if ($LASTEXITCODE -ne 0) { throw "Watch audit failed ($LASTEXITCODE)." }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-watch-audit
+          path: artifacts/watch-audit

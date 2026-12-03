@@ -1,0 +1,49 @@
+name: Verify optimized Windows paths and SMB
+on:
+  push:
+    branches: [audit/sithi-optimized-windows-paths-2026-12-03]
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b20c3c164d3b06ef1ae354342a2abf3d2358f800
+          path: original
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Verify physical aliases and compare allocation on one runner
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path original/tests/BoundaryCost -Force | Out-Null
+          Copy-Item tests/BoundaryCost/*.cs* -Destination original/tests/BoundaryCost/
+          dotnet run -c Release --project original/tests/BoundaryCost -- artifacts/path-audit/baseline.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run -c Release --project tests/BoundaryCost -- artifacts/path-audit/optimized.json
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: windows-path-allocation
+          path: artifacts/path-audit
+  smb:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Verify UNC paths and recover after disconnecting the isolated share
+        shell: pwsh
+        run: ./scripts/Check-SmbInterruption.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: smb-validation
+          path: artifacts/smb-validation

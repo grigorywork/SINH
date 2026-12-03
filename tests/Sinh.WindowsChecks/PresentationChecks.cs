@@ -186,6 +186,10 @@ internal static class PresentationChecks
             Require(volumeReads == 1 && store.Current.Pairs.Select(p => p.AutoOnConnect).SequenceEqual(new[] { true, true, false }) &&
                 store.Current.Pairs[1].Paused && ((FolderPair)picker.SelectedItem).Id == selected,
                 "Bulk enable changed a system profile, pause or the selected row");
+            var mounted = new Dictionary<Guid, string> { [template.UsbId!.Value] = directory };
+            Require(WindowsVolumes.Resolve(store.Current.Pairs[0], mounted)?.Destination == Path.Combine(directory, "usb") &&
+                WindowsVolumes.Resolve(store.Current.Pairs[1], mounted) == null,
+                "A bulk-enabled profile resolved using a different USB volume");
             Program.Capture(settings, "settings-bulk-usb");
 
             Select(disable);

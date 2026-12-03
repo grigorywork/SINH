@@ -100,15 +100,16 @@ try
                 template with { Id = Guid.NewGuid(), UsbId = system },
                 template with { Id = Guid.NewGuid(), UsbSide = UsbSide.Source, SourceVolumeId = null, ApprovedRoots = null },
                 template with { Id = Guid.NewGuid(), UsbId = Guid.Empty },
+                template with { Id = Guid.NewGuid(), UsbRelativePath = null },
                 template with { Id = Guid.NewGuid(), AutoOnConnect = true }
             ]
         });
         var original = store.Current.Pairs;
         var writes = 0;
         store.Changed += (_, _) => writes++;
-        Require(await store.SetAutoOnConnectForPairsAsync(true, null) == (0, 5) && writes == 0,
+        Require(await store.SetAutoOnConnectForPairsAsync(true, null) == (0, 6) && writes == 0,
             "Bulk enable proceeded without identifying the system volume");
-        Require(await store.SetAutoOnConnectForPairsAsync(true, system) == (2, 3) && writes == 1,
+        Require(await store.SetAutoOnConnectForPairsAsync(true, system) == (2, 4) && writes == 1,
             "Bulk enable did not save eligible profiles atomically");
         var expected = original.Select((p, index) => index < 2 ? p with { AutoOnConnect = true } : p).ToArray();
         Require(store.Current.Pairs.SequenceEqual(expected), "Bulk enable changed fields other than AutoOnConnect");

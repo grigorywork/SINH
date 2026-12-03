@@ -69,8 +69,9 @@ public sealed class SettingsStore : IDisposable
             {
                 if (pair.AutoOnConnect == enabled) return pair;
                 var volumeId = pair.UsbSide == UsbSide.Source ? pair.SourceVolumeId : pair.UsbId;
+                var relativePath = pair.UsbSide == UsbSide.Source ? pair.SourceRelativePath : pair.UsbRelativePath;
                 if (enabled && (systemVolumeId is not { } system || system == Guid.Empty ||
-                    volumeId is not { } id || id == Guid.Empty || id == system))
+                    volumeId is not { } id || id == Guid.Empty || id == system || relativePath == null))
                 {
                     unavailable++;
                     return pair;

@@ -1,6 +1,8 @@
 using Sinh.Settings;
 
 if (args.Length > 0 && args[0] == "--benchmark") return await BenchmarkChecks.RunAsync(args.Length > 1 ? args[1] : "artifacts/benchmark.json", args.Contains("--planner-only"));
+if (args is ["--smb-interruption", var smbFixture, var smbDestination])
+    return await SmbInterruptionChecks.RunAsync(smbFixture, smbDestination);
 
 if (args.Length > 0 && args[0] == "--soak")
 {

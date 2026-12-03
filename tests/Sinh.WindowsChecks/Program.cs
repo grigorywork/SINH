@@ -60,6 +60,7 @@ internal static class Program
         window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(window.IsLoaded && window.IsVisible, "MainWindow did not load");
         Require(window.Icon != null, "Window icon missing");
+        NativeFrameAudit.Verify(window);
         Require(window.FindResource("MaterialDesignOutlinedButton") is Style, "Material Design resources missing");
         Console.WriteLine("PASS WPF main XAML, icon and Material Design runtime resources");
         Require(TransitionAssist.GetDisableTransitions(window) == !WindowMotion.Enabled && RippleAssist.GetIsDisabled(window) == !WindowMotion.Enabled, "Reduced-motion policy did not reach Material Design controls");

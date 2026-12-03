@@ -50,6 +50,7 @@ internal static class PresentationChecks
         var original = store.Current.Appearance;
         var frame = (Border)window.FindName("PairsFrame");
         Require(frame.CornerRadius.TopLeft == 10 && frame.BorderThickness.Left == 1, "The rounded list frame is missing");
+        if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));
         foreach (var (theme, color, accent, file) in new[]
         {
             (Theme.Graphite, Color.FromRgb(30, 36, 41), Color.FromRgb(102, 219, 203), "graphite-ru"),
@@ -68,10 +69,16 @@ internal static class PresentationChecks
             Require(SystemParameters.HighContrast || (surface.Color == color && outline.Color == accent), "New theme colors did not reach WPF");
             Require(rowOutline.CornerRadius.TopLeft == 6 && rowOutline.BorderThickness.Left >= 1 && rowOutline.BorderBrush == outline,
                 "The selected row lost its rounded accent outline");
+            window.Activate();
+            var checkbox = Program.Children<CheckBox>(selected).Single();
+            Require(checkbox.Focus(), "Could not focus the row checkbox with the keyboard focus API");
+            await Layout(window);
+            Require(checkbox.IsKeyboardFocused && selected.IsKeyboardFocusWithin && rowOutline.BorderThickness.Left == 2,
+                "Keyboard focus on the row checkbox did not show the two-pixel row outline");
             Program.Capture(window, file);
         }
         await store.UpdateAsync(s => s with { Appearance = original }); await Layout(window);
-        Console.WriteLine("PASS Graphite and Warm Light themes, rounded list and selected row outline");
+        Console.WriteLine("PASS Graphite and Warm Light themes, rounded list, selected row and keyboard-focus outline");
         var profiles = store.Current.Pairs;
         await store.UpdateAsync(s => s with { CompactPairs = false }); await Layout(window);
         var detailed = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;

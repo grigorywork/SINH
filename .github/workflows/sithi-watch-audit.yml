@@ -22,8 +22,17 @@ jobs:
           git rev-parse HEAD | Set-Content artifacts/watch-audit/commit.txt
           & dotnet run --project tests/Sinh.WatchAudit -c Release 2>&1 | Tee-Object -FilePath artifacts/watch-audit/checks.log
           if ($LASTEXITCODE -ne 0) { throw "Watch audit failed ($LASTEXITCODE)." }
+      - name: Check native frame and keyboard focus in real WPF
+        shell: pwsh
+        run: |
+          & dotnet restore tests/Sinh.WindowsChecks --locked-mode
+          if ($LASTEXITCODE -ne 0) { throw 'Restore of Windows checks failed.' }
+          & dotnet run --no-restore --project tests/Sinh.WindowsChecks -c Release 2>&1 | Tee-Object -FilePath artifacts/watch-audit/native-ui.log
+          if ($LASTEXITCODE -ne 0) { throw "Native WPF audit failed ($LASTEXITCODE)." }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: sithi-watch-audit
-          path: artifacts/watch-audit
+          path: |
+            artifacts/watch-audit
+            artifacts/windows-ui

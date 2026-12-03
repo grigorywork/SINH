@@ -104,7 +104,21 @@ static async Task VerifySaveAsync(DirectoryInfo fixture, string label, TimeSpan 
     await ExpectOneAsync("removing an ordinary directory with an Office-like prefix", () =>
         Directory.Delete(ordinaryDirectory));
 
-    async Task ExpectOneAsync(string operation, Action change)
+    const int fileCount = 600;
+    var fileContents = new byte[30 * 1024];
+    await ExpectOneAsync($"writing {fileCount} small files in a burst", () =>
+        Parallel.For(0, fileCount, new ParallelOptions { MaxDegreeOfParallelism = 4 }, index =>
+        {
+            var file = Path.Combine(source, $"saved-burst-{index:D4}-документ.xlsx");
+            File.WriteAllBytes(file, fileContents);
+        }), quietMilliseconds: 500);
+    var burstCompleted = calls;
+    clock.Advance(TimeSpan.FromMinutes(2));
+    if (calls != burstCompleted)
+        throw new InvalidOperationException($"{label}: no file changed after the burst, but it scheduled another comparison.");
+    Console.WriteLine($"PASS {label}: no additional comparison in two simulated idle minutes after the burst.");
+
+    async Task ExpectOneAsync(string operation, Action change, int quietMilliseconds = 150)
     {
         clock.Advance(TimeSpan.FromSeconds(31));
         var previousCalls = calls;
@@ -112,8 +126,11 @@ static async Task VerifySaveAsync(DirectoryInfo fixture, string label, TimeSpan 
         using var waitForChange = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (clock.Remaining > debounce)
             await Task.Delay(TimeSpan.FromMilliseconds(20), waitForChange.Token);
-        await Task.Delay(TimeSpan.FromMilliseconds(150));
-        clock.Advance(debounce + TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromMilliseconds(quietMilliseconds));
+        clock.Advance(debounce - TimeSpan.FromMilliseconds(1));
+        if (calls != previousCalls)
+            throw new InvalidOperationException($"{label}: {operation} bypassed the debounce delay.");
+        clock.Advance(TimeSpan.FromMilliseconds(1));
         if (calls != previousCalls + 1)
             throw new InvalidOperationException($"{label}: {operation} did not cause exactly one scheduled attempt.");
         Console.WriteLine($"PASS {label}: {operation} triggered one scheduled comparison (extension filter: {filter}).");

@@ -1,0 +1,58 @@
+name: Verify completed SITHI Windows audit
+on:
+  push:
+    branches: [audit/sithi-audit-review-2026-12-03]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: sithi-review-47162876747
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Wait for the existing Windows run and verify the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          AUDIT_RUN: '47162876747'
+          AUDIT_SOURCE: b20c3c164d3b06ef1ae354342a2abf3d2358f800
+        run: |
+          work="${RUNNER_TEMP}/sithi-review"
+          mkdir -p "$work/extracted"
+          deadline=$((SECONDS + 7500))
+          while true; do
+            status="$(gh run view "$AUDIT_RUN" --json status --jq .status)"
+            if [[ "$status" == completed ]]; then break; fi
+            if (( SECONDS >= deadline )); then
+              echo "The Windows audit did not finish within this review window." >&2
+              exit 1
+            fi
+            sleep 45
+          done
+          gh run view "$AUDIT_RUN" --json status,conclusion,jobs > "$work/workflow.json"
+          gh run download "$AUDIT_RUN" --name sithi-power-audit --dir "$work/extracted"
+          (cd "$work/extracted" && zip -q -r "$work/audit.zip" .)
+          python3 scripts/Verify-Soak.py "$work/audit.zip" --source "$AUDIT_SOURCE" > "$work/verified.json"
+          cat "$work/verified.json"
+          {
+            echo "## Verified SITHI Windows audit"
+            echo
+            echo "[Source run](https://github.com/$GH_REPO/actions/runs/$AUDIT_RUN)"
+            echo
+            echo '~~~json'
+            cat "$work/verified.json"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.status == "completed" and .conclusion == "success"' "$work/workflow.json"
+          jq -e '.engine_failures == 0 and .wpf_repeat_report_present and
+            .wpf_repeat_passes > 0 and (.wpf_repeat_failures | length) == 0' "$work/verified.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-audit-verified
+          path: |
+            ${{ runner.temp }}/sithi-review/workflow.json
+            ${{ runner.temp }}/sithi-review/verified.json

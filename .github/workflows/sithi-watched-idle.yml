@@ -1,7 +1,7 @@
 name: Compare SITHI idle with live folder watchers
 on:
   push:
-    branches: [audit/sithi-power-2026-12-03]
+    branches: [audit/sithi-live-watch-idle-2026-12-03]
 permissions:
   contents: read
 concurrency:

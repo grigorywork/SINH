@@ -171,6 +171,7 @@ internal static class Program
         egg.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         Require(!egg.IsVisible, "Escape did not close easter egg");
         Console.WriteLine("PASS MSS9LN activation counts, bounce policy, ninth activation and Escape");
+        await ListScaleAudit.RunAsync(store, model, window, directory);
         window.Close(); await store.FlushAsync();
         System.IO.Directory.Delete(directory, true);
         return 0;

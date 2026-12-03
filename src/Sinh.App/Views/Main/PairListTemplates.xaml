@@ -58,7 +58,8 @@
     </Grid>
   </DataTemplate>
   <ControlTemplate x:Key="ExpandedFolderGroup" TargetType="GroupItem">
-    <Expander Foreground="{DynamicResource Ink}" IsExpanded="{Binding Name.Expanded, Mode=TwoWay}" Margin="0,0,0,8" Padding="0" HorizontalContentAlignment="Stretch">
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,8">
+    <Expander Foreground="{DynamicResource Ink}" Background="Transparent" BorderThickness="0" IsExpanded="{Binding Name.Expanded, Mode=TwoWay}" Margin="0" Padding="0" HorizontalContentAlignment="Stretch">
       <Expander.Header>
         <Grid MinHeight="40" HorizontalAlignment="Stretch" ToolTip="{Binding Name.Path}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -68,6 +69,7 @@
       </Expander.Header>
       <ItemsPresenter Margin="16,0,0,0"/>
     </Expander>
+    </Border>
   </ControlTemplate>
   <Style x:Key="FolderGroupStyle" TargetType="GroupItem">
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GroupItem"><ItemsPresenter/></ControlTemplate></Setter.Value></Setter>

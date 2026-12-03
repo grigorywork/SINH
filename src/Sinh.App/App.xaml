@@ -12,6 +12,7 @@
       <SolidColorBrush x:Key="Muted" Color="#62667D"/>
       <SolidColorBrush x:Key="Accent" Color="#6561D9"/>
       <SolidColorBrush x:Key="Line" Color="#DDE0EA"/>
+      <SolidColorBrush x:Key="SelectionSurface" Color="#EBEEF7"/>
       <Style TargetType="Window" BasedOn="{StaticResource MaterialDesignWindow}">
         <Setter Property="Background" Value="{DynamicResource WindowSurface}"/>
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -20,6 +21,7 @@
         <Setter Property="Icon" Value="{DynamicResource AppIcon}"/>
       </Style>
       <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="7"/>
         <Setter Property="MinHeight" Value="40"/>
         <Setter Property="MinWidth" Value="48"/>
         <Setter Property="Padding" Value="14,6"/>

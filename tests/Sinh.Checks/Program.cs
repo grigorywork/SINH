@@ -38,6 +38,13 @@ try
         using (var store = new SettingsStore(path)) await store.UpdateAsync(s => s with { Pairs = [new() { Name = "Капля 🌊", Source = "/α", Destination = "/б" }], Appearance = s.Appearance with { Scale = 1.15, Theme = Theme.Dark }, ShowPlanBeforeSync = true });
         using var loaded = new SettingsStore(path); await loaded.LoadAsync();
         Require(loaded.Current.Pairs[0].Name == "Капля 🌊" && loaded.Current.Appearance.Scale == 1.15 && loaded.Current.ShowPlanBeforeSync, "Roundtrip mismatch");
+        foreach (var theme in new[] { Theme.Graphite, Theme.WarmLight })
+        {
+            await loaded.UpdateAsync(s => s with { Appearance = s.Appearance with { Theme = theme, Accent = "Theme" } });
+            using var reopened = new SettingsStore(path); await reopened.LoadAsync();
+            Require(reopened.Current.Appearance.Theme == theme && reopened.Current.Appearance.Accent == "Theme" &&
+                reopened.Current.Pairs.Single().Id == loaded.Current.Pairs.Single().Id, "New theme changed or lost an existing profile");
+        }
         await File.WriteAllTextAsync(path, "{\"SchemaVersion\":0,\"Appearance\":{\"Theme\":\"FutureTheme\",\"Scale\":-4}}");
         await loaded.LoadAsync(); Require(loaded.Current.SchemaVersion == 1 && loaded.Current.Appearance.Theme == Theme.System && loaded.Current.Appearance.Scale == 1 && !loaded.Current.ShowPlanBeforeSync, "Migration/unknown enum failed");
     });

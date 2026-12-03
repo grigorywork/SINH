@@ -47,6 +47,31 @@ internal static class PresentationChecks
         group.Expanded = true; await Layout(window); model.Selected = model.Pairs[0];
         var compact = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;
         Require(compact >= 40, "Compact view shrank touch targets");
+        var original = store.Current.Appearance;
+        var frame = (Border)window.FindName("PairsFrame");
+        Require(frame.CornerRadius.TopLeft == 10 && frame.BorderThickness.Left == 1, "The rounded list frame is missing");
+        foreach (var (theme, color, accent, file) in new[]
+        {
+            (Theme.Graphite, Color.FromRgb(30, 36, 41), Color.FromRgb(102, 219, 203), "graphite-ru"),
+            (Theme.WarmLight, Color.FromRgb(246, 243, 235), Color.FromRgb(8, 121, 119), "warm-light-ru")
+        })
+        {
+            await store.UpdateAsync(s => s with
+            {
+                Appearance = original with { Theme = theme, Accent = "Theme", Language = "ru", Scale = 1 }
+            });
+            await Layout(window);
+            var surface = (SolidColorBrush)window.FindResource("Surface");
+            var outline = (SolidColorBrush)window.FindResource("Accent");
+            var selected = Program.Children<ListBoxItem>(list).Single(row => row.IsSelected);
+            var rowOutline = (Border)selected.Template.FindName("RowOutline", selected);
+            Require(SystemParameters.HighContrast || (surface.Color == color && outline.Color == accent), "New theme colors did not reach WPF");
+            Require(rowOutline.CornerRadius.TopLeft == 6 && rowOutline.BorderThickness.Left >= 1 && rowOutline.BorderBrush == outline,
+                "The selected row lost its rounded accent outline");
+            Program.Capture(window, file);
+        }
+        await store.UpdateAsync(s => s with { Appearance = original }); await Layout(window);
+        Console.WriteLine("PASS Graphite and Warm Light themes, rounded list and selected row outline");
         var profiles = store.Current.Pairs;
         await store.UpdateAsync(s => s with { CompactPairs = false }); await Layout(window);
         var detailed = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;

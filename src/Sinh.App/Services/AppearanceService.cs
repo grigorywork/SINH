@@ -12,17 +12,22 @@ internal sealed class AppearanceService : IDisposable
 {
     private static WeakReference<AppearanceService>? active;
     private readonly SettingsStore store;
+    private readonly WindowsPower? power;
     private Appearance? applied;
     private bool appliedDark;
     private Color appliedAccent;
     private bool appliedHighContrast;
+    private bool appliedConserve;
+    private Color appliedSurface;
 
     static AppearanceService() => EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(WindowLoaded));
-    public AppearanceService(SettingsStore store)
+    public AppearanceService(SettingsStore store, WindowsPower? power = null)
     {
         this.store = store;
+        this.power = power;
         active = new(this);
         store.Changed += Changed;
+        if (power != null) power.Changed += PowerChanged;
         SystemEvents.UserPreferenceChanged += SystemChanged;
         SystemParameters.StaticPropertyChanged += MotionChanged;
         Apply();
@@ -39,13 +44,19 @@ internal sealed class AppearanceService : IDisposable
             window.SetValue(DpiHookedProperty, true);
             window.DpiChanged += (_, _) => window.Dispatcher.InvokeAsync(() => NativeAppearance.FitInitialWindow(window));
         }
-        NativeAppearance.Apply(window, service.store.Current.Appearance, service.IsDark(service.store.Current.Appearance));
+        if (service.applied is { } appearance)
+            NativeAppearance.Apply(window, appearance, service.appliedDark, service.appliedSurface, service.appliedConserve);
         NativeAppearance.FitInitialWindow(window);
         WindowMotion.Apply(window);
     }
     private static readonly DependencyProperty DpiHookedProperty = DependencyProperty.RegisterAttached("DpiHooked", typeof(bool), typeof(AppearanceService), new PropertyMetadata(false));
-    private void Changed(object? sender, AppSettings settings) => System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
+    private void Changed(object? sender, AppSettings settings)
+    {
+        if (Volatile.Read(ref applied) != settings.Appearance)
+            System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
+    }
     private void SystemChanged(object sender, UserPreferenceChangedEventArgs e) => System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
+    private void PowerChanged() => System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
     private void MotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(SystemParameters.ClientAreaAnimation) or nameof(SystemParameters.HighContrast))) return;
@@ -53,14 +64,18 @@ internal sealed class AppearanceService : IDisposable
     }
     private bool IsDark(Appearance a) => a.Theme == Theme.System
         ? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0
-        : a.Theme == Theme.Dark;
+        : a.Theme is Theme.Dark or Theme.Graphite;
     private void Apply()
     {
         var app = System.Windows.Application.Current;
         var a = store.Current.Appearance;
         var dark = IsDark(a);
+        var conserve = power?.Conserve == true;
+        var highContrast = SystemParameters.HighContrast;
         var accent = a.Accent switch
         {
+            "Theme" when a.Theme == Theme.Graphite => ColorOf("#66DBCB"),
+            "Theme" when a.Theme == Theme.WarmLight => ColorOf("#087977"),
             "Purple" => ColorOf("#8271E8"),
             "Blue" => ColorOf("#4584E5"),
             "Green" => ColorOf("#39966F"),
@@ -69,13 +84,22 @@ internal sealed class AppearanceService : IDisposable
             "Teal" => ColorOf("#299FAD"),
             _ => SystemParameters.WindowGlassColor
         };
-        if (applied == a && appliedDark == dark && appliedAccent == accent && appliedHighContrast == SystemParameters.HighContrast) return;
-        var surface = ColorOf(dark ? "#171923" : "#F5F6FA");
+        if (highContrast) accent = SystemColors.HighlightColor;
+        if (applied == a && appliedDark == dark && appliedAccent == accent && appliedHighContrast == highContrast && appliedConserve == conserve) return;
+        var (background, panel, ink, muted, line, selection) = a.Theme switch
+        {
+            Theme.Graphite => ("#1E2429", "#252C33", "#F2F5F5", "#AFBAC3", "#52616B", "#303D42"),
+            Theme.WarmLight => ("#F6F3EB", "#FFFEFB", "#242B30", "#585D5C", "#A19C92", "#E2F2ED"),
+            _ when dark => ("#171923", "#222533", "#F0F1F8", "#B2B6CA", "#42465C", "#303544"),
+            _ => ("#F5F6FA", "#FFFFFF", "#202235", "#62667D", "#DDE0EA", "#EBEEF7")
+        };
+        var surface = highContrast ? SystemColors.WindowColor : ColorOf(background);
         app.Resources["Surface"] = Frozen(new SolidColorBrush(surface));
-        app.Resources["Panel"] = Brush(dark ? "#222533" : "#FFFFFF");
-        app.Resources["Ink"] = Brush(dark ? "#F0F1F8" : "#202235");
-        app.Resources["Muted"] = Brush(dark ? "#B2B6CA" : "#62667D");
-        app.Resources["Line"] = Brush(dark ? "#42465C" : "#DDE0EA");
+        app.Resources["Panel"] = highContrast ? SystemColors.WindowBrush : Brush(panel);
+        app.Resources["Ink"] = highContrast ? SystemColors.WindowTextBrush : Brush(ink);
+        app.Resources["Muted"] = highContrast ? SystemColors.WindowTextBrush : Brush(muted);
+        app.Resources["Line"] = highContrast ? SystemColors.WindowTextBrush : Brush(line);
+        app.Resources["SelectionSurface"] = highContrast ? SystemColors.WindowBrush : Brush(selection);
         app.Resources["Accent"] = Frozen(new SolidColorBrush(accent));
         app.Resources["AppFontFamily"] = FontCatalog.Resolve(a.Font);
         app.Resources["AppFontSize"] = 14 * a.Scale;
@@ -85,22 +109,37 @@ internal sealed class AppearanceService : IDisposable
         app.Resources["DialogTitleFontSize"] = 26 * a.Scale;
         app.Resources["DeveloperHeroFontSize"] = 28 * a.Scale;
         if (applied == null) app.Resources["AppIcon"] = BitmapFrame.Create(AssetUris.For("Assets/mirror.ico"));
-        var tint = Tint(a, dark);
-        var density = Math.Clamp((100 - a.Transparency) / 100 * .65 + a.Frost / 100 * .2, 0, .9);
-        var mixed = Color.FromRgb((byte)(surface.R * (1 - density) + tint.R * density), (byte)(surface.G * (1 - density) + tint.G * density), (byte)(surface.B * (1 - density) + tint.B * density));
-        app.Resources["WindowSurface"] = a.Glass ? CreatePattern(a.Background, surface, mixed) : (Brush)app.Resources["Surface"];
-        var alpha = (byte)Math.Clamp(255 * (100 - a.Transparency) / 100 + a.Frost * .35, 0, 255);
-        app.Resources["GlassSurface"] = CreatePattern(a.Background, Color.FromArgb((byte)(alpha / 2), surface.R, surface.G, surface.B), Color.FromArgb(alpha, tint.R, tint.G, tint.B));
+        if (a.Glass && !conserve && !highContrast)
+        {
+            var tint = Tint(a, dark);
+            var density = Math.Clamp((100 - a.Transparency) / 100 * .65 + a.Frost / 100 * .2, 0, .9);
+            var mixed = Color.FromRgb((byte)(surface.R * (1 - density) + tint.R * density), (byte)(surface.G * (1 - density) + tint.G * density), (byte)(surface.B * (1 - density) + tint.B * density));
+            app.Resources["WindowSurface"] = CreatePattern(a.Background, surface, mixed);
+            var alpha = (byte)Math.Clamp(255 * (100 - a.Transparency) / 100 + a.Frost * .35, 0, 255);
+            app.Resources["GlassSurface"] = CreatePattern(a.Background, Color.FromArgb((byte)(alpha / 2), surface.R, surface.G, surface.B), Color.FromArgb(alpha, tint.R, tint.G, tint.B));
+        }
+        else
+        {
+            app.Resources["WindowSurface"] = app.Resources["Surface"];
+            app.Resources["GlassSurface"] = app.Resources["Surface"];
+        }
         var palette = new PaletteHelper();
         var theme = palette.GetTheme();
         theme.SetBaseTheme(dark ? BaseTheme.Dark : BaseTheme.Light);
         theme.SetPrimaryColor(accent);
         palette.SetTheme(theme);
-        applied = a;
+        Volatile.Write(ref applied, a);
         appliedDark = dark;
         appliedAccent = accent;
-        appliedHighContrast = SystemParameters.HighContrast;
-        foreach (Window window in app.Windows) NativeAppearance.Apply(window, a, dark);
+        appliedHighContrast = highContrast;
+        appliedConserve = conserve;
+        appliedSurface = surface;
+        WindowMotion.ConserveEnergy = conserve;
+        foreach (Window window in app.Windows)
+        {
+            NativeAppearance.Apply(window, a, dark, surface, conserve);
+            WindowMotion.ApplyPolicy(window);
+        }
     }
     private static Color Tint(Appearance a, bool dark) => ColorOf(a.Tint switch
     {
@@ -131,8 +170,13 @@ internal sealed class AppearanceService : IDisposable
     public void Dispose()
     {
         store.Changed -= Changed;
+        if (power != null) power.Changed -= PowerChanged;
         SystemEvents.UserPreferenceChanged -= SystemChanged;
         SystemParameters.StaticPropertyChanged -= MotionChanged;
-        if (active?.TryGetTarget(out var service) == true && ReferenceEquals(service, this)) active = null;
+        if (active?.TryGetTarget(out var service) == true && ReferenceEquals(service, this))
+        {
+            active = null;
+            WindowMotion.ConserveEnergy = false;
+        }
     }
 }

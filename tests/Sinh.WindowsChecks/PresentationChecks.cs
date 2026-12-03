@@ -46,8 +46,21 @@ internal static class PresentationChecks
             Require(((SolidColorBrush)caption.Foreground).Color == ((SolidColorBrush)window.FindResource("Ink")).Color, "Group heading lost readable theme foreground");
         }
         Program.Capture(window, "folders-collapsed");
-        group.Expanded = true; await Layout(window); model.Selected = model.Pairs[0];
-        var compact = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;
+        group.Expanded = true;
+        await Layout(window);
+        var firstPair = model.Pairs[0];
+        list.ScrollIntoView(firstPair);
+        ListBoxItem? firstRow = null;
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            await Layout(window);
+            firstRow = Program.Children<ListBoxItem>(list).FirstOrDefault(e => e.DataContext == firstPair && e.IsVisible && e.ActualHeight > 0);
+            if (firstRow != null) break;
+            await Task.Delay(25);
+        }
+        if (firstRow == null) throw new InvalidOperationException("Expanding the group did not realize its first row");
+        model.Selected = firstPair;
+        var compact = firstRow.ActualHeight;
         Require(compact >= 40, "Compact view shrank touch targets");
         // Let Material Design finish expanding the group before capturing the palettes.
         if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));

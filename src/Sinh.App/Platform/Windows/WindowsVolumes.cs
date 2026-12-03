@@ -37,7 +37,7 @@ internal static class WindowsVolumes
         var drive = new DriveInfo(root);
         if (drive.DriveType is not (DriveType.Removable or DriveType.Fixed) || string.Equals(root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase)) throw new IOException("Запуск при подключении доступен для отдельного локального носителя. Для обычной или сетевой папки используйте расписание.");
         var id = Identity(root) ?? throw new IOException("Windows не вернула постоянный ID носителя.");
-        if (id == Identity(Path.GetPathRoot(Environment.SystemDirectory)!)) throw new IOException("Системный носитель не используется как подключаемый USB. Выберите расписание.");
+        if (id == SystemVolumeId()) throw new IOException("Системный носитель не используется как подключаемый USB. Выберите расписание.");
         return (id, PathRules.RelativeTo(root, destination));
     }
     internal static (Guid Id, string Relative)? BindLocal(string path)
@@ -54,6 +54,8 @@ internal static class WindowsVolumes
         }
         return result;
     }
+    internal static Guid? SystemVolumeId() => Identity(Path.GetPathRoot(Environment.SystemDirectory)!);
+
     internal static string? ResolveSide(FolderPair pair, bool destination, IReadOnlyDictionary<Guid, string>? mounts = null)
     {
         var id = destination ? pair.UsbId : pair.SourceVolumeId;

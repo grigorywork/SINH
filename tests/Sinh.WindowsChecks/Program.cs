@@ -75,6 +75,11 @@ internal static class Program
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(!WindowMotion.ConserveEnergy && ReferenceEquals(window.Background, app.Resources["Surface"]) == SystemParameters.HighContrast,
             "AC power did not restore the configured appearance");
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && !SystemParameters.HighContrast)
+        {
+            Require(window.Background is LinearGradientBrush, "Windows without native Mica did not restore the lightweight glass gradient.");
+            Console.WriteLine("PASS older Windows uses the lightweight WPF glass gradient");
+        }
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Glass = false } });
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Console.WriteLine("PASS WPF battery appearance and restoration on AC");

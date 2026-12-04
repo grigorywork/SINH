@@ -83,6 +83,9 @@ internal static class PresentationChecks
             Require(SystemParameters.HighContrast || (surface.Color == color && outline.Color == accent), "New theme colors did not reach WPF");
             Require(rowOutline.CornerRadius.TopLeft == 6 && rowOutline.BorderThickness.Left >= 1 && rowOutline.BorderBrush == outline,
                 "The selected row lost its rounded accent outline");
+            // The Windows screenshots show the final layout after Material Design's transitions.
+            await Task.Delay(TimeSpan.FromMilliseconds(1100));
+            await Layout(window);
             Program.Capture(window, file);
         }
         await store.UpdateAsync(s => s with { Appearance = original }); await Layout(window);

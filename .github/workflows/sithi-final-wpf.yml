@@ -1,0 +1,32 @@
+name: Capture settled SITHI Windows themes
+on:
+  push:
+    branches: [audit/sithi-final-wpf-screens-2026-12-04]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Run WPF and capture both new themes after the transitions
+        shell: pwsh
+        run: |
+          dotnet restore SINH.sln --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/Sinh.WindowsChecks -c Release --no-restore --nologo -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --no-build --project tests/Sinh.WindowsChecks -c Release
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: SITHI-Windows-themes
+          path: |
+            artifacts/windows-ui/graphite-ru.png
+            artifacts/windows-ui/warm-light-ru.png
+          if-no-files-found: error

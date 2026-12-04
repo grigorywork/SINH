@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -143,5 +145,97 @@ internal static class PresentationChecks
         using (var recreated = new MainViewModel(store)) Require(!recreated.List.Grouped && !recreated.List.Compact && recreated.Pairs.Count == 5, "Preferences lost after model recreation");
         await store.UpdateAsync(s => s with { Pairs = [], CompactPairs = true, GroupPairs = true }); await Layout(window);
         Console.WriteLine("PASS six-folder collapse, compact/detailed density, hidden pair actions, transfer list, long header, live errors/checks, hidden selection, batch and removal without file deletion");
+        await CheckBulkUsbAsync(window, directory);
+    }
+
+    private static async Task CheckBulkUsbAsync(Window owner, string directory)
+    {
+        using var store = new SettingsStore(Path.Combine(directory, "bulk-usb.json"));
+        var system = Guid.NewGuid();
+        var template = new FolderPair
+        {
+            Source = Path.Combine(directory, "source"), Destination = Path.Combine(directory, "usb"),
+            UsbId = Guid.NewGuid(), UsbRelativePath = "usb"
+        };
+        await store.UpdateAsync(s => s with
+        {
+            Pairs =
+            [
+                template,
+                template with { Id = Guid.NewGuid(), UsbId = Guid.NewGuid(), Paused = true },
+                template with { Id = Guid.NewGuid(), UsbId = system }
+            ]
+        });
+
+        var allowed = false;
+        var volumeReads = 0;
+        var settings = new SettingsWindow(store, () => allowed, () => { Interlocked.Increment(ref volumeReads); return system; })
+        {
+            Owner = owner
+        };
+        settings.Show();
+        try
+        {
+            await Layout(settings);
+            var section = Program.Children<Expander>(settings).Single(e => Equals(e.Header, Localizer.T("Пары папок")));
+            section.IsExpanded = true;
+            using (var loaded = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                while (section.Content is not StackPanel { IsLoaded: true, IsVisible: true })
+                    await Task.Delay(20, loaded.Token);
+            var panel = (StackPanel)section.Content;
+            var picker = panel.Children.OfType<ComboBox>().Single();
+            picker.SelectedIndex = 1;
+            var selected = ((FolderPair)picker.SelectedItem).Id;
+            var button = panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>()
+                .Single(b => AutomationProperties.GetName(b) == Localizer.T("Действия для всех пар"));
+            Require(Equals(button.ToolTip, Localizer.T("Действия для всех пар")) && button.MinHeight >= 40 && button.Focusable,
+                "Bulk USB options lost their accessible name, tooltip or hit area");
+            const string enable = "Включить запуск при подключении USB для всех пар";
+            const string disable = "Выключить запуск при подключении USB для всех пар";
+
+            Select(enable);
+            await Layout(settings);
+            Require(volumeReads == 0 && store.Current.Pairs.All(p => !p.AutoOnConnect), "Bulk enable ran while profile edits were disallowed");
+
+            allowed = true;
+            Select(enable);
+            await WaitForSaveAsync();
+            Require(volumeReads == 1 && store.Current.Pairs.Select(p => p.AutoOnConnect).SequenceEqual(new[] { true, true, false }) &&
+                store.Current.Pairs[1].Paused && ((FolderPair)picker.SelectedItem).Id == selected,
+                "Bulk enable changed a system profile, pause or the selected row");
+            var mounted = new Dictionary<Guid, string> { [template.UsbId!.Value] = directory };
+            Require(WindowsVolumes.Resolve(store.Current.Pairs[0], mounted)?.Destination == Path.Combine(directory, "usb") &&
+                WindowsVolumes.Resolve(store.Current.Pairs[1], mounted) == null,
+                "A bulk-enabled profile resolved using a different USB volume");
+            Program.Capture(settings, "settings-bulk-usb");
+
+            Select(disable);
+            await WaitForSaveAsync();
+            Require(volumeReads == 1 && store.Current.Pairs.All(p => !p.AutoOnConnect) && ((FolderPair)picker.SelectedItem).Id == selected,
+                "Bulk disable probed drives, missed a profile or lost selection");
+            Console.WriteLine("PASS accessible bulk USB enable and disable menu, edit guard, pause and selection preservation");
+
+            void Select(string caption)
+            {
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var menu = button.ContextMenu ?? throw new InvalidOperationException("The bulk menu did not open.");
+                var action = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Localizer.T(caption)));
+                Require(action.IsEnabled, "An applicable bulk USB operation was disabled");
+                action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.IsOpen = false;
+            }
+
+            async Task WaitForSaveAsync()
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (!button.IsEnabled) await Task.Delay(20, timeout.Token);
+                await Layout(settings);
+            }
+        }
+        finally
+        {
+            await store.FlushAsync();
+            settings.Close();
+        }
     }
 }

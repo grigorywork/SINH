@@ -1,5 +1,8 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using MaterialDesignThemes.Wpf;
 using Sinh.Settings;
 
 namespace Sinh.App;
@@ -23,7 +26,14 @@ public sealed partial class SettingsWindow
         var panel = new StackPanel(); var picker = PairPicker(panel);
         var actions = new WrapPanel(); panel.Children.Add(actions);
         var add = new Button { Content = "Добавить папки…" }; var edit = new Button { Content = "Изменить" }; var remove = new Button { Content = "Удалить пару" };
+        var bulk = new Button
+        {
+            Content = new PackIcon { Kind = PackIconKind.DotsHorizontal, Width = 22, Height = 22 },
+            ToolTip = "Действия для всех пар"
+        };
+        AutomationProperties.SetName(bulk, "Действия для всех пар");
         actions.Children.Add(add); actions.Children.Add(edit); actions.Children.Add(remove);
+        actions.Children.Add(bulk);
         async Task Change(Func<Task> action)
         {
             if (!profileChangesAllowed()) { status.Text = Localizer.T("Дождитесь завершения синхронизации."); return; }
@@ -44,8 +54,41 @@ public sealed partial class SettingsWindow
             if (picker.SelectedItem is not FolderPair pair) return;
             await Change(() => FolderPairRemoval.RemoveAsync(this, store, pair));
         };
+        bulk.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { Placement = PlacementMode.Bottom, PlacementTarget = bulk };
+            var enable = new MenuItem
+            {
+                Header = Localizer.T("Включить запуск при подключении USB для всех пар"),
+                Icon = new PackIcon { Kind = PackIconKind.Usb },
+                IsEnabled = store.Current.Pairs.Any(pair => !pair.AutoOnConnect)
+            };
+            var disable = new MenuItem
+            {
+                Header = Localizer.T("Выключить запуск при подключении USB для всех пар"),
+                Icon = new PackIcon { Kind = PackIconKind.Close },
+                IsEnabled = store.Current.Pairs.Any(pair => pair.AutoOnConnect)
+            };
+            enable.Click += async (_, _) => await Change(() => SetUsbOnConnectForAllAsync(true));
+            disable.Click += async (_, _) => await Change(() => SetUsbOnConnectForAllAsync(false));
+            menu.Items.Add(enable);
+            menu.Items.Add(disable);
+            menu.Closed += (_, _) => { if (bulk.ContextMenu == menu) bulk.ContextMenu = null; };
+            bulk.ContextMenu = menu;
+            menu.IsOpen = true;
+        };
         return panel;
     }
+
+    private async Task SetUsbOnConnectForAllAsync(bool enabled)
+    {
+        var systemVolumeId = enabled ? await Task.Run(getSystemVolumeId) : null;
+        var (updated, unavailable) = await store.SetAutoOnConnectForPairsAsync(enabled, systemVolumeId);
+        status.Text = Localizer.Format(enabled ? "BulkUsbEnabled" : "BulkUsbDisabled", updated);
+        if (unavailable > 0)
+            status.Text += " " + Localizer.Format("BulkUsbUnavailable", unavailable);
+    }
+
     private UIElement HistoryPanel()
     {
         var panel = new StackPanel(); var picker = PairPicker(panel);

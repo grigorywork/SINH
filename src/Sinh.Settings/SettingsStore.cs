@@ -59,6 +59,32 @@ public sealed class SettingsStore : IDisposable
         var removed = ids.ToHashSet();
         return settings with { Pairs = settings.Pairs.Where(pair => !removed.Contains(pair.Id)).ToArray() };
     });
+    public async Task<(int Updated, int Unavailable)> SetAutoOnConnectForPairsAsync(bool enabled, Guid? systemVolumeId)
+    {
+        var updated = 0;
+        var unavailable = 0;
+        await UpdateAsync(settings =>
+        {
+            var pairs = settings.Pairs.Select(pair =>
+            {
+                if (pair.AutoOnConnect == enabled) return pair;
+                var volumeId = pair.UsbSide == UsbSide.Source ? pair.SourceVolumeId : pair.UsbId;
+                var relativePath = pair.UsbSide == UsbSide.Source ? pair.SourceRelativePath : pair.UsbRelativePath;
+                if (enabled && (systemVolumeId is not { } system || system == Guid.Empty ||
+                    volumeId is not { } id || id == Guid.Empty || id == system || relativePath == null))
+                {
+                    unavailable++;
+                    return pair;
+                }
+
+                updated++;
+                return pair with { AutoOnConnect = enabled };
+            }).ToArray();
+            return updated > 0 ? settings with { Pairs = pairs } : settings;
+        }).ConfigureAwait(false);
+        return (updated, unavailable);
+    }
+
     public Task UpdateAsync(Func<AppSettings, AppSettings> update)
     {
         lock (pendingLock)

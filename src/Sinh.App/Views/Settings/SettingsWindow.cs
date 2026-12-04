@@ -10,10 +10,15 @@ public sealed partial class SettingsWindow : Window
 {
     private readonly SettingsStore store;
     private readonly Func<bool> profileChangesAllowed;
+    private readonly Func<Guid?> getSystemVolumeId;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     public SettingsWindow(SettingsStore store, Func<bool>? profileChangesAllowed = null)
+        : this(store, profileChangesAllowed, WindowsVolumes.SystemVolumeId) { }
+
+    internal SettingsWindow(SettingsStore store, Func<bool>? profileChangesAllowed, Func<Guid?> getSystemVolumeId)
     {
         this.profileChangesAllowed = profileChangesAllowed ?? (() => true);
+        this.getSystemVolumeId = getSystemVolumeId;
         this.store = store; Title = "SITHI — настройки"; Width = 720; Height = 760; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var stack = new StackPanel { Margin = new Thickness(24) };
         Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

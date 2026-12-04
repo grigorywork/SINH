@@ -77,6 +77,52 @@ try
         Require(reloaded.Current.Pairs[0].UsbSide == UsbSide.Source && reloaded.Current.Pairs[1].UsbSide == UsbSide.Destination, "Pair direction leaked");
         Require(!(await File.ReadAllTextAsync(path)).Contains("\"Icon\""), "Removed icon still exported");
     });
+    await Check("bulk USB connection setting preserves bindings, approval and pause", async () =>
+    {
+        var path = Path.Combine(temp, "bulk-usb.json");
+        using var store = new SettingsStore(path);
+        var system = Guid.NewGuid();
+        var volume = Guid.NewGuid();
+        var template = new FolderPair
+        {
+            Source = Path.Combine(temp, "source"), Destination = Path.Combine(temp, "destination"),
+            SourceVolumeId = system, SourceRelativePath = "source",
+            UsbId = volume, UsbRelativePath = "destination",
+            ApprovedRoots = "approved", WatchChanges = true, IntervalMinutes = 23,
+            Mode = SyncMode.Mirror, AllowDeletes = true, LastSuccess = DateTimeOffset.UtcNow
+        };
+        await store.UpdateAsync(s => s with
+        {
+            Pairs =
+            [
+                template,
+                template with { Id = Guid.NewGuid(), UsbSide = UsbSide.Source, SourceVolumeId = Guid.NewGuid(), Paused = true },
+                template with { Id = Guid.NewGuid(), UsbId = system },
+                template with { Id = Guid.NewGuid(), UsbSide = UsbSide.Source, SourceVolumeId = null, ApprovedRoots = null },
+                template with { Id = Guid.NewGuid(), UsbId = Guid.Empty },
+                template with { Id = Guid.NewGuid(), UsbRelativePath = null },
+                template with { Id = Guid.NewGuid(), AutoOnConnect = true }
+            ]
+        });
+        var original = store.Current.Pairs;
+        var writes = 0;
+        store.Changed += (_, _) => writes++;
+        Require(await store.SetAutoOnConnectForPairsAsync(true, null) == (0, 6) && writes == 0,
+            "Bulk enable proceeded without identifying the system volume");
+        Require(await store.SetAutoOnConnectForPairsAsync(true, system) == (2, 4) && writes == 1,
+            "Bulk enable did not save eligible profiles atomically");
+        var expected = original.Select((p, index) => index < 2 ? p with { AutoOnConnect = true } : p).ToArray();
+        Require(store.Current.Pairs.SequenceEqual(expected), "Bulk enable changed fields other than AutoOnConnect");
+        using (var loaded = new SettingsStore(path))
+        {
+            await loaded.LoadAsync();
+            Require(loaded.Current.Pairs.Select(p => p.AutoOnConnect).SequenceEqual(expected.Select(p => p.AutoOnConnect)),
+                "Bulk enable did not survive reloading settings");
+        }
+        Require(await store.SetAutoOnConnectForPairsAsync(false, null) == (3, 0) && writes == 2 &&
+            store.Current.Pairs.SequenceEqual(expected.Select(p => p with { AutoOnConnect = false })),
+            "Bulk disable changed other profile settings or left automatic connection enabled");
+    });
     await Check("corrupt settings preserved", async () =>
     {
         var path = Path.Combine(temp, "broken.json"); await File.WriteAllTextAsync(path, "{broken");

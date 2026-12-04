@@ -22,17 +22,22 @@ internal static class NativeAppearance
     [DllImport("dwmapi.dll")] private static extern int DwmExtendFrameIntoClientArea(IntPtr window, ref Margins margins);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
-    internal static void Apply(Window window, Appearance appearance, bool dark)
+    internal static void Apply(Window window, Appearance appearance, bool dark, Color surface, bool conserve)
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) return;
         var darkValue = dark ? 1 : 0; DwmSetWindowAttribute(handle, 20, ref darkValue, sizeof(int));
-        var nativeGlass = appearance.Glass && Environment.OSVersion.Version.Build >= 22621 && (RenderCapability.Tier >> 16) >= 2 && !SystemParameters.HighContrast;
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            var round = 2;
+            DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
+        }
+        var nativeGlass = appearance.Glass && !conserve && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && (RenderCapability.Tier >> 16) >= 2 && !SystemParameters.HighContrast;
         var backdrop = nativeGlass ? 2 : 1;
         nativeGlass = nativeGlass && DwmSetWindowAttribute(handle, 38, ref backdrop, sizeof(int)) >= 0;
         if (!nativeGlass) { backdrop = 1; DwmSetWindowAttribute(handle, 38, ref backdrop, sizeof(int)); }
         var value = nativeGlass ? -1 : 0; var margins = new Margins { Left = value, Right = value, Top = value, Bottom = value }; DwmExtendFrameIntoClientArea(handle, ref margins);
-        if (PresentationSource.FromVisual(window) is HwndSource source) source.CompositionTarget.BackgroundColor = nativeGlass ? Colors.Transparent : (dark ? Color.FromRgb(23, 25, 35) : Color.FromRgb(245, 246, 250));
+        if (PresentationSource.FromVisual(window) is HwndSource source) source.CompositionTarget.BackgroundColor = nativeGlass ? Colors.Transparent : surface;
         window.SetResourceReference(Window.BackgroundProperty, nativeGlass ? "GlassSurface" : "WindowSurface");
     }
     internal static void FitInitialWindow(Window window)

@@ -6,11 +6,12 @@ public partial class MainWindow : Window
     private readonly SyncCoordinator coordinator;
     private readonly BackgroundScheduler scheduler;
     private bool waitingToClose;
-    public MainWindow(MainViewModel model)
+    public MainWindow(MainViewModel model) : this(model, null) { }
+    internal MainWindow(MainViewModel model, WindowsPower? power)
     {
         InitializeComponent(); DataContext = model; coordinator = new SyncCoordinator(model);
         LayoutUpdated += FitListViewport;
-        scheduler = new BackgroundScheduler(model.Store, pair => Dispatcher.InvokeAsync(() => coordinator.RunAutomaticAsync(pair)).Task.Unwrap(), () => model.Busy || model.BatchActive || model.DialogOpen);
+        scheduler = new BackgroundScheduler(model.Store, pair => Dispatcher.InvokeAsync(() => coordinator.RunAutomaticAsync(pair)).Task.Unwrap(), () => model.Busy || model.BatchActive || model.DialogOpen, power: power);
         Closing += async (_, e) =>
         {
             if (waitingToClose) { e.Cancel = true; return; }
@@ -25,6 +26,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) => { LayoutUpdated -= FitListViewport; scheduler.Dispose(); coordinator.Dispose(); model.Dispose(); };
     }
+    internal void RequestDeviceProbe() => scheduler.RequestProbe();
     private void FitListViewport(object? sender, EventArgs args)
     {
         if (!IsLoaded || LayoutViewport.ViewportHeight <= 0) return;

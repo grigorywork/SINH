@@ -22,10 +22,12 @@ public sealed partial class SettingsWindow
             panel.Children.Add(pills);
         }
         Choices("Язык", new[] { ("Русский", "ru"), ("English", "en") }, a.Language, v => Save(s => s with { Appearance = s.Appearance with { Language = v } }));
-        Choices("Тема", new[] { ("Системная", Theme.System), ("Светлая", Theme.Light), ("Тёмная", Theme.Dark) }, a.Theme, v => Save(s => s with { Appearance = s.Appearance with { Theme = v } }));
+        Choices("Тема", new[] { ("Системная", Theme.System), ("Светлая", Theme.Light), ("Тёмная", Theme.Dark),
+            ("Графит", Theme.Graphite), ("Тёплый свет", Theme.WarmLight) }, a.Theme, v => Save(s => s with { Appearance = s.Appearance with { Theme = v } }));
         Choices("Стиль", new[] { ("Классика", false), ("Матовое стекло", true) }, a.Glass, v => Save(s => s with { Appearance = s.Appearance with { Glass = v } }));
         Choices("Размер шрифта", new[] { ("Компактный", .85), ("Обычный", 1d), ("Крупный", 1.15) }, a.Scale, v => Save(s => s with { Appearance = s.Appearance with { Scale = v } }));
-        Choices("Акцент", new[] { ("Системный", "System"), ("Фиолетовый", "Purple"), ("Синий", "Blue"), ("Зелёный", "Green"), ("Оранжевый", "Orange"), ("Розовый", "Pink"), ("Бирюзовый", "Teal") }, a.Accent, v => Save(s => s with { Appearance = s.Appearance with { Accent = v } }));
+        Choices("Акцент", new[] { ("По теме", "Theme"), ("Системный", "System"), ("Фиолетовый", "Purple"),
+            ("Синий", "Blue"), ("Зелёный", "Green"), ("Оранжевый", "Orange"), ("Розовый", "Pink"), ("Бирюзовый", "Teal") }, a.Accent, v => Save(s => s with { Appearance = s.Appearance with { Accent = v } }));
         panel.Children.Add(Text("Шрифт"));
         var fontLabel = new FrameworkElementFactory(typeof(TextBlock)); fontLabel.SetBinding(TextBlock.TextProperty, Localizer.CaptionBinding("Label"));
         var font = new ComboBox { ItemsSource = FontCatalog.Choices().ToArray(), ItemTemplate = new DataTemplate { VisualTree = fontLabel }, SelectedValuePath = "Key", SelectedValue = a.Font, IsTextSearchEnabled = true };

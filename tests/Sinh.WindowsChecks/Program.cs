@@ -52,7 +52,9 @@ internal static class Program
         Console.WriteLine(System.Runtime.InteropServices.RuntimeInformation.OSDescription + " / " + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
         using var store = new SettingsStore(System.IO.Path.Combine(directory, "settings.json"));
         using var localization = new LocalizationService(store);
-        using var appearance = new AppearanceService(store);
+        var onBattery = false;
+        using var power = new WindowsPower(() => onBattery);
+        using var appearance = new AppearanceService(store, power);
         var model = new MainViewModel(store);
         var window = new MainWindow(model); app.MainWindow = window;
         window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -61,6 +63,20 @@ internal static class Program
         Require(window.FindResource("MaterialDesignOutlinedButton") is Style, "Material Design resources missing");
         Console.WriteLine("PASS WPF main XAML, icon and Material Design runtime resources");
         Require(TransitionAssist.GetDisableTransitions(window) == !WindowMotion.Enabled && RippleAssist.GetIsDisabled(window) == !WindowMotion.Enabled, "Reduced-motion policy did not reach Material Design controls");
+        await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Glass = true } });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        onBattery = true; power.Refresh();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(!WindowMotion.Enabled && TransitionAssist.GetDisableTransitions(window) &&
+            RippleAssist.GetIsDisabled(window) && ReferenceEquals(window.Background, app.Resources["Surface"]) &&
+            store.Current.Appearance.Glass, "Power-saving policy did not disable motion and glass without losing preferences");
+        onBattery = false; power.Refresh();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(!WindowMotion.ConserveEnergy && ReferenceEquals(window.Background, app.Resources["Surface"]) == SystemParameters.HighContrast,
+            "AC power did not restore the configured appearance");
+        await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Glass = false } });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Console.WriteLine("PASS WPF battery appearance and restoration on AC");
         Capture(window, "main-ru");
         var settings = new SettingsWindow(store) { Owner = window }; settings.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         foreach (var expander in Children<Expander>(settings).ToArray()) expander.IsExpanded = true;

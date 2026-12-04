@@ -6,7 +6,8 @@ namespace Sinh.App;
 
 internal static class WindowMotion
 {
-    internal static bool Enabled => SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+    internal static bool ConserveEnergy { get; set; }
+    internal static bool Enabled => !ConserveEnergy && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
     private static readonly DependencyProperty ShownProperty = DependencyProperty.RegisterAttached("Shown", typeof(bool), typeof(WindowMotion), new PropertyMetadata(false));
 
     internal static void Apply(Window window)

@@ -54,7 +54,8 @@
         </WrapPanel>
         <TextBlock Text="{local:Tr 'Пары папок'}" FontSize="{DynamicResource SectionFontSize}" VerticalAlignment="Center"/>
       </DockPanel>
-      <ListBox Grid.Row="2" ItemsSource="{Binding List.View}" SelectedItem="{Binding Selected}" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Пары синхронизируемых папок" x:Name="PairsList" Height="320">
+      <Border Grid.Row="2" x:Name="PairsFrame" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="2" UseLayoutRounding="True">
+      <ListBox ItemsSource="{Binding List.View}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{local:Tr 'Пары синхронизируемых папок'}" x:Name="PairsList" Height="320">
         <ListBox.Style>
           <Style TargetType="ListBox">
             <Setter Property="ItemTemplate" Value="{StaticResource CompactPairTemplate}"/>
@@ -71,6 +72,33 @@
           <Style TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="6,4"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Grid Background="Transparent">
+                    <Border x:Name="RowSurface" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                      <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                    <Border x:Name="Separator" Height="1" Margin="6,0" VerticalAlignment="Bottom" Background="{DynamicResource Line}" IsHitTestVisible="False"/>
+                    <Border x:Name="RowOutline" CornerRadius="6" BorderBrush="{DynamicResource Accent}" IsHitTestVisible="False"/>
+                  </Grid>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource SelectionSurface}"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                      <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource SelectionSurface}"/>
+                      <Setter TargetName="Separator" Property="Visibility" Value="Collapsed"/>
+                      <Setter TargetName="RowOutline" Property="BorderThickness" Value="1"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                      <Setter TargetName="Separator" Property="Visibility" Value="Collapsed"/>
+                      <Setter TargetName="RowOutline" Property="BorderThickness" Value="2"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
             <Style.Triggers>
               <DataTrigger Binding="{Binding DataContext.List.Compact, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False"><Setter Property="Padding" Value="14"/></DataTrigger>
               <DataTrigger Binding="{Binding DataContext.List.Mini, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True"><Setter Property="Padding" Value="6,0"/></DataTrigger>
@@ -78,6 +106,7 @@
           </Style>
         </ListBox.ItemContainerStyle>
       </ListBox>
+      </Border>
       <StackPanel Grid.Row="3" Margin="0,10,0,0" Visibility="{Binding Busy, Converter={StaticResource BoolVisibility}}">
         <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" IsIndeterminate="{Binding ProgressIndeterminate}"/>
         <TextBlock Text="{Binding ProgressInfo}" Margin="0,5,0,0" Foreground="{DynamicResource Muted}"/>

@@ -44,9 +44,49 @@ internal static class PresentationChecks
             Require(((SolidColorBrush)caption.Foreground).Color == ((SolidColorBrush)window.FindResource("Ink")).Color, "Group heading lost readable theme foreground");
         }
         Program.Capture(window, "folders-collapsed");
-        group.Expanded = true; await Layout(window); model.Selected = model.Pairs[0];
-        var compact = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;
+        group.Expanded = true;
+        await Layout(window);
+        var firstPair = model.Pairs[0];
+        list.ScrollIntoView(firstPair);
+        ListBoxItem? firstRow = null;
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            await Layout(window);
+            firstRow = Program.Children<ListBoxItem>(list).FirstOrDefault(e => e.DataContext == firstPair && e.IsVisible && e.ActualHeight > 0);
+            if (firstRow != null) break;
+            await Task.Delay(25);
+        }
+        if (firstRow == null) throw new InvalidOperationException("Expanding the group did not realize its first row");
+        model.Selected = firstPair;
+        var compact = firstRow.ActualHeight;
         Require(compact >= 40, "Compact view shrank touch targets");
+        // Let Material Design finish expanding the group before capturing the palettes.
+        if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));
+        var original = store.Current.Appearance;
+        var frame = (Border)window.FindName("PairsFrame");
+        Require(frame.CornerRadius.TopLeft == 10 && frame.BorderThickness.Left == 1, "The rounded list frame is missing");
+        foreach (var (theme, color, accent, file) in new[]
+        {
+            (Theme.Graphite, Color.FromRgb(30, 36, 41), Color.FromRgb(102, 219, 203), "graphite-ru"),
+            (Theme.WarmLight, Color.FromRgb(246, 243, 235), Color.FromRgb(8, 121, 119), "warm-light-ru")
+        })
+        {
+            await store.UpdateAsync(s => s with
+            {
+                Appearance = original with { Theme = theme, Accent = "Theme", Language = "ru", Scale = 1 }
+            });
+            await Layout(window);
+            var surface = (SolidColorBrush)window.FindResource("Surface");
+            var outline = (SolidColorBrush)window.FindResource("Accent");
+            var selected = Program.Children<ListBoxItem>(list).Single(row => row.IsSelected);
+            var rowOutline = (Border)selected.Template.FindName("RowOutline", selected);
+            Require(SystemParameters.HighContrast || (surface.Color == color && outline.Color == accent), "New theme colors did not reach WPF");
+            Require(rowOutline.CornerRadius.TopLeft == 6 && rowOutline.BorderThickness.Left >= 1 && rowOutline.BorderBrush == outline,
+                "The selected row lost its rounded accent outline");
+            Program.Capture(window, file);
+        }
+        await store.UpdateAsync(s => s with { Appearance = original }); await Layout(window);
+        Console.WriteLine("PASS Graphite and Warm Light themes, rounded list and selected row outline");
         var profiles = store.Current.Pairs;
         await store.UpdateAsync(s => s with { CompactPairs = false }); await Layout(window);
         var detailed = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;

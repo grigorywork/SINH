@@ -1,7 +1,7 @@
 namespace Sinh.Settings;
 
 public enum SyncMode { Updates, Mirror, TwoWay }
-public enum Theme { System, Light, Dark }
+public enum Theme { System, Light, Dark, Graphite, WarmLight }
 public enum UsbSide { Destination, Source }
 public enum CloseBehavior { Exit, Tray }
 

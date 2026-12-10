@@ -18,3 +18,6 @@ jobs:
       - name: Reproduce on two isolated temporary pairs
         shell: pwsh
         run: dotnet run --project tests/HistoryCapacityRepro -c Release -- --expect-overflow
+      - name: Reproduce unsafe recovery classification on an isolated fixture
+        shell: pwsh
+        run: dotnet run --project tests/JournalNameRepro -c Release -- --expect-bad-cleanup

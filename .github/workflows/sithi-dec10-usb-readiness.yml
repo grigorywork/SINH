@@ -1,0 +1,20 @@
+name: SITHI USB arrival before folder readiness
+on:
+  push:
+    branches: [audit/sithi-dec10-usb-readiness]
+permissions:
+  contents: read
+jobs:
+  arrival:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Check ready and delayed folder availability after a native arrival message
+        shell: pwsh
+        run: dotnet run --project tests/Sinh.WindowsChecks -c Release

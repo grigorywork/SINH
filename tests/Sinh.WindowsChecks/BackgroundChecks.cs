@@ -82,6 +82,7 @@ internal static class BackgroundChecks
         await scheduler.PollAsync();
         Require(!clock.Timer.IsArmed, "Pausing all pairs left the timer armed");
         await VerifyWakeupsAsync(store, pair, data);
+        await VerifyUsbArrivalReadinessAsync(root);
         await VerifyOfficeEventsAsync(root);
         await VerifyConfigurationBackupsAsync(root);
         await VerifyUnchangedRunAsync(root, source, destination, saved);
@@ -128,6 +129,42 @@ internal static class BackgroundChecks
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, uint message, nint parameter, nint data);
+
+    private static async Task VerifyUsbArrivalReadinessAsync(string root)
+    {
+        var fixture = Directory.CreateDirectory(Path.Combine(root, "arrival-readiness")).FullName;
+        var source = Directory.CreateDirectory(Path.Combine(fixture, "source")).FullName;
+        var destination = Path.Combine(fixture, "destination");
+        using var store = new SettingsStore(Path.Combine(fixture, "settings.json"));
+        await store.UpdateAsync(s => s with
+        {
+            Pairs = [new FolderPair { Source = source, Destination = destination, ApprovedRoots = "approved", AutoOnConnect = true }]
+        });
+        var clock = new TestClock();
+        var calls = 0;
+        using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(true); }, () => false, clock, fixture);
+        using var receiver = new DeviceChangeWindow(scheduler.RequestProbe);
+        var signal = TimeSpan.FromMilliseconds(250);
+        Require(clock.FireTimers(signal) == 1 && calls == 0, "Offline initial probe ran synchronization");
+
+        SendMessage(receiver.Handle, 0x0219, (nint)0x8000, 0);
+        Require(clock.FireTimers(signal) == 1 && calls == 0, "Early arrival did not probe the still-unavailable folder");
+        clock.Advance(TimeSpan.FromMilliseconds(100));
+        Directory.CreateDirectory(destination);
+        var remaining = TimeSpan.FromTicks(clock.Timer.DueAt - clock.GetTimestamp());
+        Require(remaining == TimeSpan.FromMilliseconds(29900), "Expected ordinary retry rather than a short arrival probe");
+        Require(clock.FireTimers(TimeSpan.FromSeconds(2)) == 0 && calls == 0,
+            "The delayed readiness reproduction no longer holds");
+        Console.WriteLine($"REPRO USB arrival before readiness: {remaining.TotalMilliseconds:0} ms until the fallback probe once the folder was ready.");
+
+        SendMessage(receiver.Handle, 0x0219, (nint)0x8000, 0);
+        Require(clock.FireTimers(TimeSpan.FromMilliseconds(249)) == 0 && calls == 0,
+            "The ready arrival did not honor the signal debounce");
+        Require(clock.FireTimers(TimeSpan.FromMilliseconds(1)) == 1 && calls == 1,
+            "A ready folder was not recognized within one 250 ms test tick after arrival");
+        Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 0 && calls == 1, "Duplicate synchronization while still connected");
+        Console.WriteLine("PASS USB arrival with a ready folder: one synchronization after 250 ms of controlled time.");
+    }
 
     private static async Task VerifyOfficeEventsAsync(string root)
     {

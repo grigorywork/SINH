@@ -30,13 +30,21 @@ internal sealed class WindowsPower : IDisposable
 
     internal bool Conserve => Volatile.Read(ref conserve) != 0;
     internal event Action? Changed;
+    internal event Action? Resumed;
 
     private static bool ReadStatus() => GetSystemPowerStatus(out var status) &&
         (status.SystemStatusFlag == 1 || (status.ACLineStatus == 0 && (status.BatteryFlag & 128) == 0));
 
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode is PowerModes.StatusChange or PowerModes.Resume) Refresh();
+        if (e.Mode == PowerModes.Resume) RefreshAfterResume();
+        else if (e.Mode == PowerModes.StatusChange) Refresh();
+    }
+
+    internal void RefreshAfterResume()
+    {
+        Refresh();
+        Resumed?.Invoke();
     }
 
     internal void Refresh()

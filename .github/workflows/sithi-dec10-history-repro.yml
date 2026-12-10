@@ -1,0 +1,20 @@
+name: Reproduce SITHI shared history quota race
+on:
+  push:
+    branches: [audit/sithi-dec10-history-repro]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Reproduce on two isolated temporary pairs
+        shell: pwsh
+        run: dotnet run --project tests/HistoryCapacityRepro -c Release -- --expect-overflow

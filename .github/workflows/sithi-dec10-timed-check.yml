@@ -1,0 +1,91 @@
+name: SITHI December 11 Windows regression
+on:
+  push:
+    branches: [audit/sithi-dec10-regression]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sithi-dec10-regression
+  cancel-in-progress: false
+env:
+  AUDIT_SOURCE: 6c99ad0b14f7f571c717c5d1287a113f867dd9de
+  AUDIT_PHASE: regression
+  AUDIT_SEED: '81000000'
+jobs:
+  timed:
+    name: Five actual hours of Windows checks
+    runs-on: windows-2025
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.AUDIT_SOURCE }}
+          path: sithi-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: sithi-source/global.json
+      - name: Run 18,000 seconds and repeat the Windows UI checks
+        shell: pwsh
+        run: ./scripts/Invoke-TimedAudit.ps1 -Source ./sithi-source -Output ./artifacts/timed -Seconds 18000 -Seed ([int]$env:AUDIT_SEED) -Phase $env:AUDIT_PHASE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-dec10-${{ env.AUDIT_PHASE }}
+          path: |
+            artifacts/timed
+            sithi-source/artifacts/windows-validation
+            sithi-source/artifacts/windows-ui
+          if-no-files-found: error
+  smb:
+    name: Verify SMB interruption and hash after reconnection
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.AUDIT_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Disconnect only the temporary local Windows share during a write
+        shell: pwsh
+        run: ./scripts/Check-SmbInterruption.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-dec10-${{ env.AUDIT_PHASE }}-smb
+          path: artifacts/smb-validation
+  verify:
+    name: Verify source, measured duration and failures
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: timed
+    if: always()
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the original report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          work="${RUNNER_TEMP}/sithi-dec10-verified"
+          mkdir -p "$work/extracted"
+          gh run download "$GITHUB_RUN_ID" --name "sithi-dec10-$AUDIT_PHASE" --dir "$work/extracted"
+          (cd "$work/extracted" && zip -q -r "$work/report.zip" .)
+          python3 scripts/Verify-Soak.py "$work/report.zip" --source "$AUDIT_SOURCE" --report "$AUDIT_PHASE.json" > "$work/verified.json"
+          cat "$work/verified.json"
+          jq -e '.engine_failures == 0 and .wpf_repeat_report_present and
+            .wpf_repeat_passes > 0 and (.wpf_repeat_failures | length) == 0' "$work/verified.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-dec10-${{ env.AUDIT_PHASE }}-verified
+          path: ${{ runner.temp }}/sithi-dec10-verified/verified.json

@@ -32,7 +32,7 @@ public sealed class SyncExecutor
         CheckContext();
         ValidatePlan(plan, options);
         var runId = Guid.NewGuid();
-        var history = new OperationHistory(plan, options, store.DirectoryPath, runId);
+        await using var history = new OperationHistory(plan, options, store.DirectoryPath, runId);
         await history.PrepareAsync(token).ConfigureAwait(false);
         await using var lease = store.OpenPairLease(request.PairId);
         var run = runId.ToString("N"); var work = Path.Combine(store.DirectoryPath, "work", run);

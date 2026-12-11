@@ -15,6 +15,7 @@ public partial class App : System.Windows.Application
     private LocalizationService? localization;
     private InstanceGuard? instance;
     private TrayService? tray;
+    private DeviceChangeWindow? deviceChanges;
     private ConfigurationBackups? configurationBackups;
     internal bool ExitRequested { get; private set; }
     internal void ShowMain() { if (MainWindow == null) return; MainWindow.Show(); MainWindow.WindowState = WindowState.Normal; MainWindow.Activate(); }
@@ -56,9 +57,9 @@ public partial class App : System.Windows.Application
             }
             var window = new MainWindow(model, power);
             MainWindow = window;
-            new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+            deviceChanges = new DeviceChangeWindow(window.RequestDeviceProbe);
             tray = new TrayService(Store);
-            configurationBackups = new ConfigurationBackups(Store);
+            configurationBackups = new ConfigurationBackups(Store, power);
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             var background = e.Args.Contains("--background") || (e.Args.Contains("--startup") && Store.Current.StartMinimized);
             if (!background) window.Show();
@@ -66,5 +67,5 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "SITHI — ошибка запуска"); Shutdown(1); }
     }
-    protected override void OnExit(ExitEventArgs e) { configurationBackups?.Dispose(); tray?.Dispose(); appearance?.Dispose(); power?.Dispose(); localization?.Dispose(); Store?.Dispose(); instance?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { configurationBackups?.Dispose(); deviceChanges?.Dispose(); tray?.Dispose(); appearance?.Dispose(); power?.Dispose(); localization?.Dispose(); Store?.Dispose(); instance?.Dispose(); base.OnExit(e); }
 }

@@ -10,25 +10,40 @@ internal sealed class BackgroundScheduler : IDisposable
     private static readonly TimeSpan EventDelay = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan BatteryEventDelay = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan SignalDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan DeviceReadyRetry = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan DeviceReadyWindow = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan BusyDelay = TimeSpan.FromSeconds(5);
 
     private sealed class Schedule : IDisposable
     {
         internal FolderPair? Resolved;
-        internal DateTimeOffset LastAttempt;
-        internal DateTimeOffset NextProbe;
-        internal DateTimeOffset NextWatchAttempt;
+        private long lastAttemptTicks = long.MinValue;
+        internal TimeSpan NextProbe;
+        internal TimeSpan NextWatchAttempt;
         internal bool ConnectionPending;
         internal long DirtyAt;
         internal int WatchFailed;
         internal FolderWatchers Watchers { get; }
+        internal TimeSpan? LastAttempt
+        {
+            get
+            {
+                var ticks = Volatile.Read(ref lastAttemptTicks);
+                return ticks == long.MinValue ? null : TimeSpan.FromTicks(ticks);
+            }
+            set => Volatile.Write(ref lastAttemptTicks, value?.Ticks ?? long.MinValue);
+        }
+        internal TimeSpan ReadyAt => LastAttempt is { } last ? last + FolderProbeInterval : TimeSpan.Zero;
 
         internal Schedule(BackgroundScheduler owner)
         {
             Watchers = new(() =>
             {
-                Interlocked.Exchange(ref DirtyAt, owner.clock.GetTimestamp());
-                owner.WakeIn(owner.ChangeDelay);
+                var timestamp = owner.clock.GetTimestamp();
+                Interlocked.Exchange(ref DirtyAt, timestamp);
+                var cooldown = ReadyAt - owner.clock.GetElapsedTime(owner.origin, timestamp);
+                var quiet = owner.ChangeDelay;
+                owner.WakeIn(cooldown > quiet ? cooldown : quiet);
             }, () =>
             {
                 Interlocked.Exchange(ref WatchFailed, 1);
@@ -46,6 +61,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private readonly TimeProvider clock;
     private readonly string dataDirectory;
     private readonly DateTimeOffset started;
+    private readonly long origin;
     private readonly Dictionary<Guid, Schedule> schedules = [];
     private readonly object timerGate = new();
     private readonly ITimer timer;
@@ -53,6 +69,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private long armedAt;
     private TimeSpan armedFor = Timeout.InfiniteTimeSpan;
     private int probeRequested;
+    private long deviceReadyUntil;
     private int polling;
     private volatile bool disposed;
 
@@ -67,9 +84,14 @@ internal sealed class BackgroundScheduler : IDisposable
         this.power = power;
         observedSettings = store.Current;
         started = this.clock.GetUtcNow();
+        origin = this.clock.GetTimestamp();
         timer = this.clock.CreateTimer(async _ => await OnTimerAsync().ConfigureAwait(false), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         store.Changed += SettingsChanged;
-        if (power != null) power.Changed += RequestProbe;
+        if (power != null)
+        {
+            power.Changed += RequestProbe;
+            power.Resumed += RequestResume;
+        }
         if (observedSettings.Pairs.Any(IsEnabled)) WakeIn(SignalDelay);
     }
 
@@ -77,6 +99,7 @@ internal sealed class BackgroundScheduler : IDisposable
         !pair.Paused && pair.ApprovedRoots != null && (pair.AutoOnConnect || pair.WatchChanges || pair.IntervalMinutes > 0);
 
     private TimeSpan ChangeDelay => power?.Conserve == true ? BatteryEventDelay : EventDelay;
+    private TimeSpan Elapsed => clock.GetElapsedTime(origin);
 
     private void SettingsChanged(object? sender, AppSettings settings)
     {
@@ -96,14 +119,28 @@ internal sealed class BackgroundScheduler : IDisposable
         WakeIn(SignalDelay);
     }
 
-    private void WakeIn(TimeSpan due)
+    internal void RequestDeviceProbe(bool arrived)
+    {
+        if (arrived && store.Current.Pairs.Any(pair => pair.AutoOnConnect && IsEnabled(pair)))
+            Interlocked.Exchange(ref deviceReadyUntil, (Elapsed + DeviceReadyWindow).Ticks);
+        RequestProbe();
+    }
+
+    private void RequestResume()
+    {
+        if (!store.Current.Pairs.Any(IsEnabled)) return;
+        Interlocked.Exchange(ref probeRequested, 1);
+        WakeIn(SignalDelay, replace: true);
+    }
+
+    private void WakeIn(TimeSpan due, bool replace = false)
     {
         lock (timerGate)
         {
             if (disposed) return;
             var now = clock.GetTimestamp();
             if (due < SignalDelay) due = SignalDelay;
-            if (armedFor != Timeout.InfiniteTimeSpan && armedFor - clock.GetElapsedTime(armedAt, now) <= due) return;
+            if (!replace && armedFor != Timeout.InfiniteTimeSpan && armedFor - clock.GetElapsedTime(armedAt, now) <= due) return;
             timer.Change(due, Timeout.InfiniteTimeSpan);
             armedAt = now;
             armedFor = due;
@@ -160,16 +197,20 @@ internal sealed class BackgroundScheduler : IDisposable
                 if (!schedules.TryGetValue(pair.Id, out var schedule))
                 {
                     schedules[pair.Id] = schedule = new(this);
-                    if (pair.LastSuccess is { } success && success >= started) schedule.LastAttempt = success;
+                    if (pair.LastSuccess is { } success && success >= started)
+                    {
+                        var age = clock.GetUtcNow() - success;
+                        if (age >= TimeSpan.Zero) schedule.LastAttempt = Elapsed - age;
+                    }
                 }
                 try
                 {
-                    var now = clock.GetUtcNow();
+                    var now = Elapsed;
                     var dirtyAt = Volatile.Read(ref schedule.DirtyAt);
                     var interval = pair.IntervalMinutes > 0 ? pair.IntervalMinutes : settings.ScanMinutes;
-                    var cooledDown = now - schedule.LastAttempt >= FolderProbeInterval;
+                    var cooledDown = now >= schedule.ReadyAt;
                     var intervalDue = cooledDown && (pair.IntervalMinutes > 0 || pair.WatchChanges) &&
-                        now - schedule.LastAttempt >= TimeSpan.FromMinutes(interval);
+                        (schedule.LastAttempt is not { } last || now - last >= TimeSpan.FromMinutes(interval));
                     var eventDue = cooledDown && pair.WatchChanges && dirtyAt != 0 && clock.GetElapsedTime(dirtyAt) >= ChangeDelay;
                     var watcherFailed = Interlocked.Exchange(ref schedule.WatchFailed, 0) != 0;
                     if (watcherFailed) schedule.Dispose();
@@ -189,7 +230,7 @@ internal sealed class BackgroundScheduler : IDisposable
                     Interlocked.CompareExchange(ref schedule.DirtyAt, 0, dirtyAt);
                     if (await run(pair).ConfigureAwait(false))
                     {
-                        schedule.LastAttempt = clock.GetUtcNow();
+                        schedule.LastAttempt = Elapsed;
                         schedule.ConnectionPending = false;
                     }
                     else
@@ -216,7 +257,7 @@ internal sealed class BackgroundScheduler : IDisposable
 
     private TimeSpan NextWake(FolderPair[] pairs, int scanMinutes)
     {
-        var now = clock.GetUtcNow();
+        var now = Elapsed;
         var delay = TimeSpan.MaxValue;
         foreach (var pair in pairs)
         {
@@ -229,13 +270,14 @@ internal sealed class BackgroundScheduler : IDisposable
                 if (pair.WatchChanges || pair.IntervalMinutes > 0)
                 {
                     var interval = TimeSpan.FromMinutes(pair.IntervalMinutes > 0 ? pair.IntervalMinutes : scanMinutes);
-                    if (schedule.LastAttempt + interval - now < due) due = schedule.LastAttempt + interval - now;
+                    var intervalDue = schedule.LastAttempt is { } last ? last + interval - now : TimeSpan.Zero;
+                    if (intervalDue < due) due = intervalDue;
                 }
                 var dirtyAt = Volatile.Read(ref schedule.DirtyAt);
                 if (pair.WatchChanges && dirtyAt != 0)
                 {
                     var debounce = ChangeDelay - clock.GetElapsedTime(dirtyAt);
-                    var cooldown = schedule.LastAttempt + FolderProbeInterval - now;
+                    var cooldown = schedule.ReadyAt - now;
                     var eventDue = debounce > cooldown ? debounce : cooldown;
                     if (eventDue < due) due = eventDue;
                 }
@@ -248,7 +290,7 @@ internal sealed class BackgroundScheduler : IDisposable
         return delay;
     }
 
-    private void ProbeFolders(FolderPair pair, Schedule schedule, DateTimeOffset now, ref IReadOnlyDictionary<Guid, string>? mounts)
+    private void ProbeFolders(FolderPair pair, Schedule schedule, TimeSpan now, ref IReadOnlyDictionary<Guid, string>? mounts)
     {
         var previous = schedule.Resolved;
         if (pair.SourceVolumeId != null || pair.UsbId != null) mounts ??= WindowsVolumes.Mounts();
@@ -257,6 +299,9 @@ internal sealed class BackgroundScheduler : IDisposable
         schedule.NextProbe = now + (power?.Conserve == true ? BatteryProbeInterval : FolderProbeInterval);
         if (schedule.Resolved is not { } available)
         {
+            // Windows can broadcast arrival before the volume mount and its folders are usable.
+            if (pair.AutoOnConnect && now.Ticks < Volatile.Read(ref deviceReadyUntil))
+                schedule.NextProbe = now + DeviceReadyRetry;
             schedule.ConnectionPending = false;
             schedule.Dispose();
             return;
@@ -289,7 +334,7 @@ internal sealed class BackgroundScheduler : IDisposable
             {
                 if (!schedule.Watchers.UsesDrive(drive)) continue;
                 schedule.Dispose();
-                schedule.NextProbe = DateTimeOffset.MinValue;
+                schedule.NextProbe = TimeSpan.Zero;
             }
         }
         finally
@@ -314,7 +359,11 @@ internal sealed class BackgroundScheduler : IDisposable
         {
             disposed = true;
             store.Changed -= SettingsChanged;
-            if (power != null) power.Changed -= RequestProbe;
+            if (power != null)
+            {
+                power.Changed -= RequestProbe;
+                power.Resumed -= RequestResume;
+            }
             timer.Dispose();
         }
         ReleaseWatchers();

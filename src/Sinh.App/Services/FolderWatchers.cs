@@ -27,12 +27,13 @@ internal sealed class FolderWatchers(Action markDirty, Action markFailed) : IDis
             {
                 IncludeSubdirectories = true,
                 NotifyFilter = notify,
-                InternalBufferSize = 16384
+                InternalBufferSize = filterFiles ? 16384 : 4096
             };
             watchers.Add(watcher);
             void Signal(string fullPath)
             {
-                if (filterFiles && !types.Contains(Path.GetExtension(fullPath))) return;
+                if (filterFiles && (ExclusionRules.IsOfficeLockName(fullPath) ||
+                    (types.Count > 0 && !types.Contains(Path.GetExtension(fullPath))))) return;
                 // The watcher already reports paths under its root.
                 if (!exclusions.MatchesPathOrParent(Path.GetRelativePath(path, fullPath))) markDirty();
             }
@@ -53,12 +54,8 @@ internal sealed class FolderWatchers(Action markDirty, Action markFailed) : IDis
             const NotifyFilters fileEvents = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size;
             foreach (var path in new[] { pair.Source, pair.Destination })
             {
-                if (types.Count == 0) Watch(path, fileEvents | NotifyFilters.DirectoryName, false);
-                else
-                {
-                    Watch(path, fileEvents, true);
-                    Watch(path, NotifyFilters.DirectoryName, false);
-                }
+                Watch(path, fileEvents, true);
+                Watch(path, NotifyFilters.DirectoryName, false);
             }
             watchKey = key;
         }

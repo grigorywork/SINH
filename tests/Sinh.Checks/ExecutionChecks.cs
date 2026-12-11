@@ -184,6 +184,64 @@ internal static class ExecutionChecks
                 !new HistoryCapacity(85, 100, 15).WouldExceed && new HistoryCapacity(85, 100, 16).WouldExceed,
                 "History warning and quota boundaries disagree");
         });
+        await check("concurrent pairs enforce one shared history quota", async () =>
+        {
+            var (firstSource, firstDestination, data) = Roots();
+            var (secondSource, secondDestination, _) = Roots();
+            using var preflight = new Barrier(2);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var state = new StateStore(data);
+            var pairs = new[] { (firstSource, firstDestination), (secondSource, secondDestination) };
+            var jobs = pairs.Select(pair => Task.Run(async () =>
+            {
+                var (from, to) = pair;
+                var target = Path.Combine(to, "report.txt");
+                var original = new string('o', 75);
+                await File.WriteAllTextAsync(target, original, timeout.Token);
+                await File.WriteAllTextAsync(Path.Combine(from, "report.txt"), new string('n', 75), timeout.Token);
+                var request = new SyncRequest(Guid.NewGuid(), from, to);
+                var plan = await new ComparisonService().CompareAsync(request, cancellationToken: timeout.Token);
+                var options = new ExecutionOptions(HistoryLimitBytes: 100)
+                {
+                    HistoryCapacityProgress = new CallbackProgress<HistoryCapacity>(capacity =>
+                    {
+                        require(capacity.UsedBytes == 0, "The independent preflights did not overlap");
+                        preflight.SignalAndWait(timeout.Token);
+                    })
+                };
+                try
+                {
+                    await new SyncExecutor(state).ApplyAsync(plan, options, token: timeout.Token);
+                    return true;
+                }
+                catch (IOException ex) when (ex.Message.StartsWith("История заполнена", StringComparison.Ordinal))
+                {
+                    require(await File.ReadAllTextAsync(target, timeout.Token) == original &&
+                        await state.LoadAsync(request.PairId, timeout.Token) == null,
+                        "Quota refusal changed the destination or baseline");
+                    return false;
+                }
+            }, timeout.Token));
+            var results = await Task.WhenAll(jobs);
+            var history = new HistoryStore(data);
+            require(results.Count(success => success) == 1 && history.GetCapacity(100).UsedBytes == 75,
+                "Concurrent archives exceeded the shared limit");
+
+            var file = Path.Combine(firstSource, "report.txt");
+            var version = await TreeScanner.ReadFileAsync(file, "report.txt", timeout.Token);
+            var lockPath = Path.Combine(data, "locks", "history.lock");
+            using (var heldLease = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            using (var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
+            {
+                try
+                {
+                    await history.ArchiveAsync(Guid.NewGuid(), file, version, 1000, cancel.Token);
+                    throw new InvalidOperationException("The archive writer bypassed an active history lease");
+                }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            }
+            require(history.GetCapacity(100).UsedBytes == 75, "Cancelling while waiting for the lease changed the archive");
+        });
         await check("opt-in retention frees quota and preserves safety, active and recent versions", async () =>
         {
             var (a, b, data) = Roots();
@@ -273,9 +331,29 @@ internal static class ExecutionChecks
         });
         await check("crash journal recovery only cleans recorded temporary file", async () =>
         {
-            var (a, b, data) = Roots(); var tempFile = Path.Combine(b, ".sinh-test.tmp"); await File.WriteAllTextAsync(tempFile, "partial"); await File.WriteAllTextAsync(Path.Combine(b, "user.tmp"), "keep"); Directory.CreateDirectory(Path.Combine(data, "journal"));
-            var state = new JournalState(Guid.NewGuid(), a, b, "Применение", 0, 1, tempFile); await File.WriteAllTextAsync(Path.Combine(data, "journal", "crash.json"), System.Text.Json.JsonSerializer.Serialize(state));
-            require(await new SyncExecutor(new(data)).RecoverAsync() == 1, "Unfinished run not detected"); require(!File.Exists(tempFile) && File.Exists(Path.Combine(b, "user.tmp")), "Recovery touched unrelated files");
+            var (a, b, data) = Roots();
+            var folder = Directory.CreateDirectory(Path.Combine(data, "journal")).FullName;
+            var ordinary = Path.Combine(b, ".sinh-user-report.tmp");
+            await File.WriteAllTextAsync(ordinary, "keep");
+            var state = new JournalState(Guid.NewGuid(), a, b, "Применение", 0, 1, ordinary);
+            await File.WriteAllTextAsync(Path.Combine(folder, "bad-owned.json"), System.Text.Json.JsonSerializer.Serialize(state));
+            var expected = new[] { ".sinh-", ".sinh-restore-", ".sinh-package-" }.Select(
+                prefix => Path.Combine(b, prefix + Guid.NewGuid().ToString("N") + ".tmp")).ToArray();
+            for (var index = 0; index < expected.Length; index++)
+            {
+                var temp = expected[index];
+                await File.WriteAllTextAsync(temp, "partial");
+                var journal = index == 2
+                    ? state with { TemporaryPath = null, TemporaryOwned = false, PackagePath = temp, PackageOwned = true }
+                    : state with { TemporaryPath = temp };
+                await File.WriteAllTextAsync(Path.Combine(folder, $"crash-{index}.json"), System.Text.Json.JsonSerializer.Serialize(journal));
+            }
+            var engine = new SyncExecutor(new(data));
+            require(await engine.RecoverAsync() == expected.Length && expected.All(path => !File.Exists(path)),
+                "Recovery did not remove an application-owned copy, restore or package");
+            require(await File.ReadAllTextAsync(ordinary) == "keep" && engine.RecoveryWarnings.Count == 1 &&
+                Directory.GetFiles(folder, "bad-owned.json.corrupt-*").Length == 1,
+                "Recovery deleted an ordinary file or discarded the invalid journal");
         });
     }
     private sealed class CallbackProgress<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }

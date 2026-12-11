@@ -60,9 +60,20 @@ internal static class ManualPlanChecks
             var settings = new SettingsWindow(store) { Owner = Application.Current.MainWindow };
             settings.Show();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Program.Children<Expander>(settings).Single(e => Equals(e.Header, Localizer.T("Дополнительно"))).IsExpanded = true;
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var toggle = Program.Children<CheckBox>(settings).Single(b => Equals(b.Content, Localizer.T("Показывать план при ручной синхронизации")));
+            var additional = Program.Children<Expander>(settings).Single(e => Equals(e.Header, Localizer.T("Дополнительно")));
+            additional.IsExpanded = true;
+            additional.BringIntoView();
+            CheckBox? toggle = null;
+            for (var attempt = 0; attempt < 80; attempt++)
+            {
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                settings.UpdateLayout();
+                toggle = Program.Children<CheckBox>(additional).SingleOrDefault(b =>
+                    b.IsLoaded && b.IsVisible && Equals(b.Content, Localizer.T("Показывать план при ручной синхронизации")));
+                if (toggle != null) break;
+                await Task.Delay(25);
+            }
+            if (toggle == null) throw new InvalidOperationException("Plan confirmation toggle did not become visible after expanding settings.");
             Require(toggle.IsChecked == false, "Manual plan setting is checked by default");
             toggle.IsChecked = true;
             await store.FlushAsync();

@@ -87,8 +87,8 @@ internal sealed class JournalRecovery(StateStore store)
                 foreach (var temp in temps.OfType<string>())
                 {
                     var root = PathRules.Contains(journal.Destination, temp) ? journal.Destination : PathRules.Contains(journal.Source, temp) ? journal.Source : null;
-                    if (root == null || !Path.GetFileName(temp).StartsWith(".sinh-", StringComparison.Ordinal) || !temp.EndsWith(".tmp", StringComparison.Ordinal))
-                        throw new JsonException("Temporary path outside journal roots");
+                    if (root == null || !SyncScope.IsInternalTemporaryName(temp))
+                        throw new JsonException("Invalid journal temporary path");
                     if (temp == journal.PackagePath && (root != journal.Destination || !SyncScope.IsInternalPackageName(temp) ||
                         Path.GetDirectoryName(temp) != journal.Destination))
                         throw new JsonException("Invalid package temporary path");

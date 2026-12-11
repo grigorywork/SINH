@@ -82,6 +82,7 @@ internal static class BackgroundChecks
         await scheduler.PollAsync();
         Require(!clock.Timer.IsArmed, "Pausing all pairs left the timer armed");
         await VerifyWakeupsAsync(store, pair, data);
+        await VerifyUsbArrivalReadinessAsync(root);
         await VerifyOfficeEventsAsync(root);
         await VerifyConfigurationBackupsAsync(root);
         await VerifyUnchangedRunAsync(root, source, destination, saved);
@@ -111,7 +112,7 @@ internal static class BackgroundChecks
         Directory.Delete(pair.Destination);
         Require(clock.FireTimers(TimeSpan.FromSeconds(60)) == 1 && calls == 1, "Timed fallback missed unplugged destination");
         Directory.CreateDirectory(pair.Destination);
-        using var nativeDeviceWindow = new DeviceChangeWindow(scheduler.RequestProbe);
+        using var nativeDeviceWindow = new DeviceChangeWindow(scheduler.RequestDeviceProbe);
         SendMessage(nativeDeviceWindow.Handle, 0x0219, (nint)7, 0);
         Require(clock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 2, "Device notification did not expedite the next probe");
         await store.UpdateAsync(s => s with { Pairs = [pair with { WatchChanges = false, IntervalMinutes = 15 }] });
@@ -128,6 +129,63 @@ internal static class BackgroundChecks
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, uint message, nint parameter, nint data);
+
+    private static async Task VerifyUsbArrivalReadinessAsync(string root)
+    {
+        var fixture = Directory.CreateDirectory(Path.Combine(root, "usb-arrival")).FullName;
+        var source = Directory.CreateDirectory(Path.Combine(fixture, "source")).FullName;
+        var destination = Path.Combine(fixture, "destination");
+        var (volume, relativePath) = WindowsVolumes.BindLocal(destination)
+            ?? throw new InvalidOperationException("The Windows fixture has no local volume ID");
+        var pair = new FolderPair
+        {
+            Source = source,
+            Destination = destination,
+            UsbId = volume,
+            UsbRelativePath = relativePath,
+            AutoOnConnect = true,
+            ApprovedRoots = "approved"
+        };
+        var missingDrive = pair with { Id = Guid.NewGuid(), UsbId = Guid.NewGuid() };
+        var paused = pair with { Id = Guid.NewGuid(), Paused = true };
+        var unapproved = pair with { Id = Guid.NewGuid(), ApprovedRoots = null };
+        using var store = new SettingsStore(Path.Combine(fixture, "settings.json"));
+        await store.UpdateAsync(s => s with { Pairs = [pair, missingDrive, paused, unapproved] });
+        var calls = new List<Guid>();
+        var clock = new TestClock();
+        using var scheduler = new BackgroundScheduler(store, scheduled =>
+        {
+            calls.Add(scheduled.Id);
+            return Task.FromResult(true);
+        }, () => false, clock, fixture);
+        using var listener = new DeviceChangeWindow(scheduler.RequestDeviceProbe);
+
+        clock.FireTimers(TimeSpan.FromMilliseconds(250));
+        SendMessage(listener.Handle, 0x0219, (nint)0x8000, 0);
+        Require(clock.FireTimers(TimeSpan.FromMilliseconds(250)) == 1 && calls.Count == 0,
+            "The scheduler ran before the destination was accessible");
+        clock.Advance(TimeSpan.FromMilliseconds(100));
+        Directory.CreateDirectory(destination);
+        Require(clock.FireTimers(TimeSpan.FromMilliseconds(400)) == 1 && calls.SequenceEqual([pair.Id]),
+            "An early USB arrival did not start after readiness without a second notice");
+
+        SendMessage(listener.Handle, 0x0219, (nint)0x8000, 0);
+        SendMessage(listener.Handle, 0x0219, (nint)0x8000, 0);
+        var wakeups = clock.FireTimers(TimeSpan.FromSeconds(10));
+        Require(wakeups is > 1 and <= 18 && calls.SequenceEqual([pair.Id]) &&
+            clock.FireTimers(TimeSpan.FromSeconds(20)) == 0,
+            "Duplicate arrival or a different volume started work or kept the rapid probe active");
+
+        Directory.Delete(destination);
+        SendMessage(listener.Handle, 0x0219, (nint)0x8004, 0);
+        clock.FireTimers(TimeSpan.FromMilliseconds(250));
+        Directory.CreateDirectory(destination);
+        SendMessage(listener.Handle, 0x0219, (nint)0x8000, 0);
+        Require(clock.FireTimers(TimeSpan.FromMilliseconds(249)) == 0 &&
+            clock.FireTimers(TimeSpan.FromMilliseconds(1)) == 1 && calls.SequenceEqual([pair.Id, pair.Id]),
+            "A ready USB reconnection did not start at the first probe");
+        Console.WriteLine("PASS native USB notifications: early arrival retries within 500 ms, ready arrival starts at 250 ms, no duplicate or wrong volume, and bounded wakeups");
+    }
 
     private static async Task VerifyOfficeEventsAsync(string root)
     {

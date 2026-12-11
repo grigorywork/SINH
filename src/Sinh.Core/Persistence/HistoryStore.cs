@@ -15,14 +15,13 @@ public sealed class HistoryStore(string dataDirectory)
 {
     public string Root { get; } = Path.Combine(Path.GetFullPath(dataDirectory), "history");
     private readonly List<string> warnings = [];
-    private long? usedBytes;
     public IReadOnlyList<string> Warnings => warnings.AsReadOnly();
 
     public HistoryCapacity GetCapacity(long limitBytes, CancellationToken token = default) =>
         new(MeasureUsage(token), limitBytes);
 
     internal HistoryCapacity PrepareCapacity(long limitBytes, long incomingBytes, CancellationToken token) =>
-        new(usedBytes ??= MeasureUsage(token), limitBytes, incomingBytes);
+        new(MeasureUsage(token), limitBytes, incomingBytes);
 
     private long MeasureUsage(CancellationToken token)
     {
@@ -97,10 +96,60 @@ public sealed class HistoryStore(string dataDirectory)
     }
     public async Task<HistoryEntry> ArchiveAsync(Guid pairId, string originalPath, Entry version, long limitBytes, CancellationToken token, string? rootIdentity = null, bool safetyCopy = false, Guid? runId = null)
     {
-        Directory.CreateDirectory(Root);
-        // A store is scoped to one serialized application run. Measure once, account for each committed archive.
-        long used = usedBytes ??= MeasureUsage(token);
-        if (version.Length > limitBytes - (decimal)used) throw new IOException("История заполнена. Освободите место в разделе восстановления; текущий файл не заменён.");
+        await using var archive = await OpenArchiveSessionAsync(token).ConfigureAwait(false);
+        return await archive.AddAsync(pairId, originalPath, version, limitBytes, token, rootIdentity, safetyCopy, runId).ConfigureAwait(false);
+    }
+
+    internal async Task<ArchiveSession> OpenArchiveSessionAsync(CancellationToken token)
+    {
+        var lockFolder = Path.Combine(Path.GetDirectoryName(Root)!, "locks");
+        var lockPath = Path.Combine(lockFolder, "history.lock");
+        PathRules.RejectLinks(lockPath);
+        Directory.CreateDirectory(lockFolder);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            FileStream lease;
+            try { lease = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when (SharedFile.IsLocked(ex) || (!OperatingSystem.IsWindows() && (ex.HResult & 0xffff) == 11))
+            {
+                await Task.Delay(100, token).ConfigureAwait(false);
+                continue;
+            }
+
+            try { return new ArchiveSession(this, lease, MeasureUsage(token)); }
+            catch
+            {
+                await lease.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
+    }
+
+    internal sealed class ArchiveSession(HistoryStore store, FileStream lease, long usedBytes) : IAsyncDisposable
+    {
+        // All archive writers share the lease. Pruning and deletion can only reduce actual usage.
+        internal async Task<HistoryEntry> AddAsync(Guid pairId, string originalPath, Entry version, long limitBytes,
+            CancellationToken token, string? rootIdentity, bool safetyCopy, Guid? runId)
+        {
+            if (version.Length > limitBytes - (decimal)usedBytes)
+            {
+                // A history deletion may have freed space since this batch acquired the lease.
+                usedBytes = store.MeasureUsage(token);
+                if (version.Length > limitBytes - (decimal)usedBytes)
+                    throw new IOException("История заполнена. Освободите место в разделе восстановления; текущий файл не заменён.");
+            }
+            var entry = await store.WriteArchiveAsync(pairId, originalPath, version, token, rootIdentity, safetyCopy, runId).ConfigureAwait(false);
+            usedBytes += version.Length;
+            return entry;
+        }
+
+        public ValueTask DisposeAsync() => lease.DisposeAsync();
+    }
+
+    private async Task<HistoryEntry> WriteArchiveAsync(Guid pairId, string originalPath, Entry version, CancellationToken token,
+        string? rootIdentity, bool safetyCopy, Guid? runId)
+    {
         var id = Guid.NewGuid(); var folder = Path.Combine(Root, pairId.ToString("N")); Directory.CreateDirectory(folder);
         var archive = Path.Combine(folder, id.ToString("N") + ".data");
         var owned = false;
@@ -109,10 +158,9 @@ public sealed class HistoryStore(string dataDirectory)
             await VerifiedCopy.CopyAsync(originalPath, archive, version, 0, null, "История", token, () => { owned = true; return Task.CompletedTask; }).ConfigureAwait(false);
             var entry = new HistoryEntry(id, pairId, originalPath, archive, version, DateTimeOffset.UtcNow, rootIdentity, safetyCopy, runId);
             await StateStore.AtomicJsonAsync(Path.ChangeExtension(archive, ".json"), entry, token).ConfigureAwait(false);
-            usedBytes = used + version.Length;
             return entry;
         }
-        catch { usedBytes = null; if (owned && File.Exists(archive)) File.Delete(archive); throw; }
+        catch { if (owned && File.Exists(archive)) File.Delete(archive); throw; }
     }
     public async Task<IReadOnlyList<HistoryEntry>> ListAsync(Guid pairId, CancellationToken token = default, Guid? runId = null)
     {
@@ -184,6 +232,5 @@ public sealed class HistoryStore(string dataDirectory)
         token.ThrowIfCancellationRequested(); Validate(entry);
         if (File.Exists(entry.ArchivePath)) File.Delete(entry.ArchivePath);
         File.Delete(Path.ChangeExtension(entry.ArchivePath, ".json"));
-        usedBytes = null;
     }
 }

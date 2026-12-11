@@ -10,6 +10,8 @@ internal sealed class BackgroundScheduler : IDisposable
     private static readonly TimeSpan EventDelay = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan BatteryEventDelay = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan SignalDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan DeviceReadyRetry = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan DeviceReadyWindow = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan BusyDelay = TimeSpan.FromSeconds(5);
 
     private sealed class Schedule : IDisposable
@@ -67,6 +69,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private long armedAt;
     private TimeSpan armedFor = Timeout.InfiniteTimeSpan;
     private int probeRequested;
+    private long deviceReadyUntil;
     private int polling;
     private volatile bool disposed;
 
@@ -114,6 +117,13 @@ internal sealed class BackgroundScheduler : IDisposable
         if (!store.Current.Pairs.Any(pair => IsEnabled(pair) && (pair.AutoOnConnect || pair.WatchChanges))) return;
         Interlocked.Exchange(ref probeRequested, 1);
         WakeIn(SignalDelay);
+    }
+
+    internal void RequestDeviceProbe(bool arrived)
+    {
+        if (arrived && store.Current.Pairs.Any(pair => pair.AutoOnConnect && IsEnabled(pair)))
+            Interlocked.Exchange(ref deviceReadyUntil, (Elapsed + DeviceReadyWindow).Ticks);
+        RequestProbe();
     }
 
     private void RequestResume()
@@ -289,6 +299,9 @@ internal sealed class BackgroundScheduler : IDisposable
         schedule.NextProbe = now + (power?.Conserve == true ? BatteryProbeInterval : FolderProbeInterval);
         if (schedule.Resolved is not { } available)
         {
+            // Windows can broadcast arrival before the volume mount and its folders are usable.
+            if (pair.AutoOnConnect && now.Ticks < Volatile.Read(ref deviceReadyUntil))
+                schedule.NextProbe = now + DeviceReadyRetry;
             schedule.ConnectionPending = false;
             schedule.Dispose();
             return;

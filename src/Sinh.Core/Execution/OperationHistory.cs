@@ -1,12 +1,13 @@
 namespace Sinh.Core;
 
 /// <summary>Optional old versions and mandatory recovery copies for destructive steps that still feed later copies.</summary>
-internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, string dataDirectory, Guid runId)
+internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, string dataDirectory, Guid runId) : IAsyncDisposable
 {
     private readonly HistoryStore history = new(dataDirectory);
     private readonly HashSet<(string? Root, string? Path)> sources = options.History ? [] : plan.Operations
         .Where(o => o.Kind == OperationKind.CopyFile).Select(o => (o.SourceRoot, o.SourceRelativePath)).ToHashSet();
     private readonly List<HistoryEntry> safetyCopies = [];
+    private HistoryStore.ArchiveSession? archive;
 
     private bool Preserves(Operation operation) =>
         operation.Before is { Directory: false } && (options.History || sources.Contains((operation.Root, operation.RelativePath)));
@@ -31,7 +32,8 @@ internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, 
         if (!Preserves(operation)) return;
         var safety = !options.History;
         var identity = operation.Root == plan.Source.Root ? plan.Request.SourceIdentity : plan.Request.DestinationIdentity;
-        var entry = await history.ArchiveAsync(plan.Request.PairId, target, operation.Before!, options.HistoryLimitBytes, token, identity, safety, runId).ConfigureAwait(false);
+        archive ??= await history.OpenArchiveSessionAsync(token).ConfigureAwait(false);
+        var entry = await archive.AddAsync(plan.Request.PairId, target, operation.Before!, options.HistoryLimitBytes, token, identity, safety, runId).ConfigureAwait(false);
         if (safety) safetyCopies.Add(entry);
     }
 
@@ -45,4 +47,6 @@ internal sealed class OperationHistory(SyncPlan plan, ExecutionOptions options, 
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { warning(ex.Message); }
         }
     }
+
+    public ValueTask DisposeAsync() => archive?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

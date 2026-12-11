@@ -26,7 +26,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) => { LayoutUpdated -= FitListViewport; scheduler.Dispose(); coordinator.Dispose(); model.Dispose(); };
     }
-    internal void RequestDeviceProbe() => scheduler.RequestProbe();
+    internal void RequestDeviceProbe(bool arrived) => scheduler.RequestDeviceProbe(arrived);
     private void FitListViewport(object? sender, EventArgs args)
     {
         if (!IsLoaded || LayoutViewport.ViewportHeight <= 0) return;

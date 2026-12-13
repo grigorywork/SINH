@@ -1,0 +1,35 @@
+name: SITHI Windows loaded before-and-after comparison
+on:
+  push:
+    branches: [audit/sithi-heavy-comparison]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6c99ad0b14f7f571c717c5d1287a113f867dd9de
+          path: baseline-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e3572b259f308bf89c5fb7eef197b19c45fc39b3
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: candidate-source/global.json
+      - name: Run alternate trials under the same memory, CPU and drive pressure
+        shell: pwsh
+        run: ./scripts/Compare-Pressure.ps1 -Baseline ./baseline-source -Candidate ./candidate-source -Output ./artifacts/comparison
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-pressure-comparison
+          path: artifacts/comparison

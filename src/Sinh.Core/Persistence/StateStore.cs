@@ -58,8 +58,14 @@ public sealed class StateStore(string directory)
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.WriteThrough))
-            { await JsonSerializer.SerializeAsync(stream, value, Json, token).ConfigureAwait(false); await stream.FlushAsync(token).ConfigureAwait(false); stream.Flush(true); }
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
+            {
+                await JsonSerializer.SerializeAsync(stream, value, Json, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                // Flush both the stream and OS buffers before publishing the complete snapshot.
+                stream.Flush(flushToDisk: true);
+            }
+            token.ThrowIfCancellationRequested();
             File.Move(temporary, path, true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }

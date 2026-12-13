@@ -28,7 +28,7 @@ def verify(folder, seconds, source):
     wpf = read("wpf-audit.json")
     if not report["Completed"] or report["DurationSeconds"] < seconds or report["FailureCount"]:
         raise ValueError("The engine did not finish the required time without failures")
-    if len(wpf) < minimum_ui_checks or any(item["ExitCode"] for item in wpf):
+    if len(wpf) < minimum_ui_checks or any(item["ExitCode"] or item.get("TimedOut") for item in wpf):
         raise ValueError("The required WPF checks did not pass")
     if len(samples) < seconds // 15 or samples[0]["ElapsedSeconds"] > 20 or samples[-1]["ElapsedSeconds"] < seconds - 12:
         raise ValueError("The load was not measured throughout the run")
@@ -52,7 +52,7 @@ def verify(folder, seconds, source):
     comparisons = {}
     if seconds >= 18000:
         benchmarks = read("benchmarks.json")
-        if len(benchmarks) < 4 or any(item["ExitCode"] for item in benchmarks):
+        if len(benchmarks) < 4 or any(item["ExitCode"] or item.get("TimedOut") for item in benchmarks):
             raise ValueError("The benchmark did not complete repeatedly under pressure")
         for name in ["benchmark-quiet"] + [item["Name"] for item in benchmarks]:
             measurements = read(f"{name}.json")["Measurements"]

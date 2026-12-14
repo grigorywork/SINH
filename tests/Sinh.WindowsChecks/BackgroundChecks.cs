@@ -86,7 +86,36 @@ internal static class BackgroundChecks
         await VerifyOfficeEventsAsync(root);
         await VerifyConfigurationBackupsAsync(root);
         await VerifyUnchangedRunAsync(root, source, destination, saved);
+        await MeasureFailedBackgroundPairAsync(root);
         Console.WriteLine("PASS idle scheduler, USB reconnect, watcher debounce, exclusions, file types and control scan; unchanged run leaves state and journal alone");
+    }
+
+    private static async Task MeasureFailedBackgroundPairAsync(string root)
+    {
+        var fixture = Directory.CreateDirectory(Path.Combine(root, "repeat-error"));
+        FolderPair Pair(string name) => new()
+        {
+            Source = fixture.CreateSubdirectory(name + "-A").FullName,
+            Destination = fixture.CreateSubdirectory(name + "-B").FullName,
+            WatchChanges = true,
+            ApprovedRoots = "approved"
+        };
+        var first = Pair("error");
+        var second = Pair("healthy");
+        using var store = new SettingsStore(Path.Combine(fixture.FullName, "settings.json"));
+        await store.UpdateAsync(s => s with { Pairs = [first, second], ScanMinutes = 1440 });
+        var calls = new List<Guid>();
+        var clock = new TestClock();
+        using var scheduler = new BackgroundScheduler(store, pair =>
+        {
+            calls.Add(pair.Id);
+            return Task.FromResult(pair.Id != first.Id);
+        }, () => false, clock, fixture.FullName);
+        var wakeups = clock.FireTimers(TimeSpan.FromMinutes(2));
+        var failed = calls.Count(id => id == first.Id);
+        var healthy = calls.Count(id => id == second.Id);
+        Require(failed == 24 && healthy == 0, $"Expected baseline reproduction, saw {failed} failed attempts and {healthy} healthy attempts");
+        Console.WriteLine($"REPRO automatic failure: {failed} attempts without file edits, {healthy} healthy pair attempts, {wakeups} timer callbacks in two simulated minutes");
     }
 
     private static async Task VerifyWakeupsAsync(SettingsStore store, FolderPair pair, string data)

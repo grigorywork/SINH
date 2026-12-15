@@ -3,7 +3,7 @@ using Sinh.Settings;
 
 namespace Sinh.App;
 
-internal enum BackgroundRunResult { Completed, Deferred, Failed }
+internal enum SyncRunResult { Completed, Deferred, Skipped, Failed }
 
 internal sealed class BackgroundScheduler : IDisposable
 {
@@ -78,7 +78,7 @@ internal sealed class BackgroundScheduler : IDisposable
     }
 
     private readonly SettingsStore store;
-    private readonly Func<FolderPair, Task<BackgroundRunResult>> run;
+    private readonly Func<FolderPair, Task<SyncRunResult>> run;
     private readonly Func<bool> isBusy;
     private readonly WindowsPower? power;
     private readonly TimeProvider clock;
@@ -96,7 +96,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private int polling;
     private volatile bool disposed;
 
-    internal BackgroundScheduler(SettingsStore store, Func<FolderPair, Task<BackgroundRunResult>> run, Func<bool> isBusy,
+    internal BackgroundScheduler(SettingsStore store, Func<FolderPair, Task<SyncRunResult>> run, Func<bool> isBusy,
         TimeProvider? clock = null, string? dataDirectory = null, WindowsPower? power = null)
     {
         this.store = store;
@@ -253,7 +253,7 @@ internal sealed class BackgroundScheduler : IDisposable
                     // Keep a newer notification if one arrived while the folders were being probed.
                     Interlocked.CompareExchange(ref schedule.DirtyAt, 0, dirtyAt);
                     var result = await run(pair).ConfigureAwait(false);
-                    if (result == BackgroundRunResult.Completed)
+                    if (result is SyncRunResult.Completed or SyncRunResult.Skipped)
                     {
                         schedule.LastAttempt = Elapsed;
                         schedule.ConnectionPending = false;
@@ -264,9 +264,9 @@ internal sealed class BackgroundScheduler : IDisposable
                         Interlocked.CompareExchange(ref schedule.DirtyAt, dirtyAt, 0);
                         var finished = Elapsed;
                         // Scheduled-only executions still follow their configured interval after a real error.
-                        if (result == BackgroundRunResult.Failed && !connected && !pair.WatchChanges)
+                        if (result == SyncRunResult.Failed && !connected && !pair.WatchChanges)
                             schedule.LastAttempt = finished;
-                        schedule.DelayRetry(finished, result == BackgroundRunResult.Deferred && isBusy());
+                        schedule.DelayRetry(finished, result == SyncRunResult.Deferred && isBusy());
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)

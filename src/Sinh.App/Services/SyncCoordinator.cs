@@ -17,7 +17,10 @@ internal sealed class SyncCoordinator : IDisposable
     public SyncCoordinator(MainViewModel model, StateStore? stateStore = null)
     {
         this.stateStore = stateStore ?? new(App.DataDirectory);
-        this.model = model; model.RunPair = (pair, apply) => RunAsync(pair, apply); model.CancelRun = () => cancellation?.Cancel(); model.RefreshCommands();
+        this.model = model;
+        model.RunPair = async (pair, apply) => await RunAsync(pair, apply) == SyncRunResult.Completed;
+        model.CancelRun = () => cancellation?.Cancel();
+        model.RefreshCommands();
         model.Store.Changed += SettingsChanged;
         model.SelectionSynchronized += NotifySelectionSynchronized;
     }
@@ -43,17 +46,17 @@ internal sealed class SyncCoordinator : IDisposable
             if (model.ActivePairId is { } id && model.Store.Current.Pairs.FirstOrDefault(p => p.Id == id)?.Paused == true) cancellation?.Cancel();
         });
     }
-    internal async Task<BackgroundRunResult> RunAutomaticAsync(Sinh.Settings.FolderPair scheduled)
+    internal Task<SyncRunResult> RunAutomaticAsync(Sinh.Settings.FolderPair scheduled)
     {
-        if (model.Busy || model.BatchActive || model.DialogOpen) return BackgroundRunResult.Deferred;
+        if (model.Busy || model.BatchActive || model.DialogOpen) return Task.FromResult(SyncRunResult.Deferred);
         var pair = model.Pairs.FirstOrDefault(p => p.Pair.Id == scheduled.Id);
         if (pair == null || !BackgroundScheduler.IsEnabled(scheduled) ||
-            !ReferenceEquals(scheduled, model.Store.Current.Pairs.FirstOrDefault(p => p.Id == scheduled.Id))) return BackgroundRunResult.Deferred;
-        return await RunAsync(pair, true, scheduled) ? BackgroundRunResult.Completed : BackgroundRunResult.Failed;
+            !ReferenceEquals(scheduled, model.Store.Current.Pairs.FirstOrDefault(p => p.Id == scheduled.Id))) return Task.FromResult(SyncRunResult.Deferred);
+        return RunAsync(pair, true, scheduled);
     }
-    private async Task<bool> RunAsync(PairViewModel pair, bool apply, Sinh.Settings.FolderPair? scheduled = null)
+    private async Task<SyncRunResult> RunAsync(PairViewModel pair, bool apply, Sinh.Settings.FolderPair? scheduled = null)
     {
-        if (model.Busy || model.DialogOpen) return false;
+        if (model.Busy || model.DialogOpen) return SyncRunResult.Deferred;
         var automatic = scheduled != null;
         using var cts = new CancellationTokenSource(); cancellation = cts; completion = new(TaskCreationOptions.RunContinuationsAsynchronously); model.ActivePairId = pair.Pair.Id; model.Busy = true;
         Sinh.Settings.FolderPair? configured = null, resolved = null;
@@ -62,14 +65,14 @@ internal sealed class SyncCoordinator : IDisposable
         {
             pair.Status = "Сравнение…";
             configured = scheduled ?? model.Store.Current.Pairs.FirstOrDefault(p => p.Id == pair.Pair.Id);
-            if (configured == null || (apply && configured.Paused)) { pair.Status = "На паузе"; return false; }
+            if (configured == null || (apply && configured.Paused)) { pair.Status = "На паузе"; return SyncRunResult.Skipped; }
             resolved = await Task.Run(() => WindowsVolumes.Resolve(configured));
             if (resolved == null) throw new System.IO.IOException("Настроенный носитель отключён.");
             await Task.Run(() => PairBoundaries.Validate(resolved, model.Store.Current.Pairs));
             pair.SetResolvedPaths(resolved.Source, resolved.Destination);
             var request = await Task.Run(() => SyncScope.ExcludeInternalDirectory(new SyncRequest(resolved.Id, PathRules.StableRoot(resolved.Source), PathRules.StableRoot(resolved.Destination), (SyncMode)(int)resolved.Mode, resolved.AllowDeletes, resolved.Exclusions.ToArray(), SourceIdentity: WindowsVolumes.StableSource(resolved), DestinationIdentity: WindowsVolumes.StableDestination(resolved), IncludedExtensions: resolved.IncludedExtensions.ToArray()), stateStore.DirectoryPath));
             var fingerprint = SyncPlanner.Fingerprint(request);
-            if (automatic && resolved.ApprovedRoots != fingerprint) { pair.Status = "Нужен ручной запуск после изменения настроек"; return false; }
+            if (automatic && resolved.ApprovedRoots != fingerprint) { pair.Status = "Нужен ручной запуск после изменения настроек"; return SyncRunResult.Skipped; }
             await Task.Run(() => new SyncExecutor(stateStore).RecoverAsync(contextAvailable: j => WindowsVolumes.CanRecover(j, model.Store.Current.Pairs)));
             model.ReportProgress(new("Сравнение…", ""));
             var progress = new Progress<SyncProgress>(model.ReportProgress);
@@ -86,7 +89,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
                 CancelableDialog.Show(new PlanWindow(plan, false, resolved.Source, resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token);
-                return true;
+                return SyncRunResult.Completed;
             }
             if (automatic && baseline != null && baseline.Fingerprint == plan.Fingerprint &&
                 plan.Operations.Count == 0 && plan.Conflicts.Count == 0 && !plan.DestinationChanged &&
@@ -94,7 +97,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 pair.Status = "Готово";
                 model.SetStatus("Изменений нет.");
-                return true;
+                return SyncRunResult.Completed;
             }
             var reversed = false;
             if (plan.DestinationChanged && request.Mode != SyncMode.TwoWay)
@@ -102,7 +105,7 @@ internal sealed class SyncCoordinator : IDisposable
                 ((App)System.Windows.Application.Current).ShowMain();
                 ((App)System.Windows.Application.Current).Notify("Изменения в копии", pair.Name, "conflict");
                 var direction = new DirectionWindow(resolved.UsbSide) { Owner = System.Windows.Application.Current.MainWindow };
-                if (CancelableDialog.Show(direction, System.Windows.Application.Current.MainWindow, cts.Token) != true) return false;
+                if (CancelableDialog.Show(direction, System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
                 if (direction.UseDestination)
                 {
                     reversed = true;
@@ -115,7 +118,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 ((App)System.Windows.Application.Current).ShowMain();
                 var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
-                if (CancelableDialog.Show(new PlanWindow(plan, true, reversed ? resolved.Destination : resolved.Source, reversed ? resolved.Source : resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token) != true) return false;
+                if (CancelableDialog.Show(new PlanWindow(plan, true, reversed ? resolved.Destination : resolved.Source, reversed ? resolved.Source : resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
             }
             stage = "Применение";
             pair.Status = "Копирование…";
@@ -151,9 +154,14 @@ internal sealed class SyncCoordinator : IDisposable
             pair.Status = "Готово";
             if (automatic && plan.Operations.Count > 0)
                 ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
-            return true;
+            return SyncRunResult.Completed;
         }
-        catch (OperationCanceledException) { pair.Status = pair.Pair.Paused ? "На паузе" : "Остановлено"; model.Status = "Операция отменена."; }
+        catch (OperationCanceledException)
+        {
+            pair.Status = pair.Pair.Paused ? "На паузе" : "Остановлено";
+            model.Status = "Операция отменена.";
+            return SyncRunResult.Skipped;
+        }
         catch (Exception ex)
         {
             pair.Status = "Ошибка";
@@ -162,7 +170,7 @@ internal sealed class SyncCoordinator : IDisposable
             ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.Error(ex), "error");
         }
         finally { cancellation = null; model.ActivePairId = null; model.Busy = false; completion.TrySetResult(); }
-        return false;
+        return SyncRunResult.Failed;
     }
     public void Dispose()
     {

@@ -18,7 +18,7 @@ internal static class BackgroundChecks
         await store.UpdateAsync(s => s with { Pairs = [pair], ScanMinutes = 1440 });
         var clock = new TestClock();
         int calls = 0;
-        using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(BackgroundRunResult.Completed); }, () => false, clock, data);
+        using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(SyncRunResult.Completed); }, () => false, clock, data);
         Require(!clock.Timer.IsArmed, "Manual-only profile kept the background timer running");
         await scheduler.PollAsync();
         Require(calls == 0, "Manual-only profile triggered a scan");
@@ -100,7 +100,7 @@ internal static class BackgroundChecks
         var onBattery = false;
         using var power = new WindowsPower(() => onBattery);
         var calls = 0;
-        using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(BackgroundRunResult.Completed); }, () => false, clock, data, power);
+        using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(SyncRunResult.Completed); }, () => false, clock, data, power);
         var duration = TimeSpan.FromMinutes(10);
         var pluggedIn = clock.FireTimers(duration);
         onBattery = true;
@@ -131,7 +131,7 @@ internal static class BackgroundChecks
 
     private static async Task VerifyIndependentRetriesAsync(string root)
     {
-        foreach (var result in new[] { BackgroundRunResult.Deferred, BackgroundRunResult.Failed })
+        foreach (var result in new[] { SyncRunResult.Deferred, SyncRunResult.Failed, SyncRunResult.Skipped })
         {
             var fixture = Directory.CreateDirectory(Path.Combine(root, "repeat-" + result));
             FolderPair Pair(string name) => new()
@@ -150,12 +150,13 @@ internal static class BackgroundChecks
             using var scheduler = new BackgroundScheduler(store, pair =>
             {
                 calls.Add(pair.Id);
-                return Task.FromResult(pair.Id == first.Id ? result : BackgroundRunResult.Completed);
+                return Task.FromResult(pair.Id == first.Id ? result : SyncRunResult.Completed);
             }, () => false, clock, fixture.FullName);
             var wakeups = clock.FireTimers(TimeSpan.FromMinutes(2));
             var failed = calls.Count(id => id == first.Id);
             var healthy = calls.Count(id => id == second.Id);
-            Require(failed == 3 && healthy == 1 && wakeups == 4,
+            var expectedAttempts = result == SyncRunResult.Skipped ? 1 : 3;
+            Require(failed == expectedAttempts && healthy == 1 && wakeups == 4,
                 $"A {result} pair caused {failed} attempts, {healthy} healthy attempts and {wakeups} timer callbacks");
             Require(calls.IndexOf(second.Id) == 1, "A healthy pair waited behind the failing pair");
 
@@ -163,7 +164,7 @@ internal static class BackgroundChecks
             await File.WriteAllTextAsync(Path.Combine(second.Source, "real-save.xlsx"), "new");
             await WaitForAsync(() => clock.Timer.DueAt <= clock.GetTimestamp() + TimeSpan.FromSeconds(3).Ticks);
             Require(clock.FireTimers(TimeSpan.FromSeconds(3)) == 1 &&
-                calls.Count(id => id == second.Id) == 2 && calls.Count(id => id == first.Id) == 3,
+                calls.Count(id => id == second.Id) == 2 && calls.Count(id => id == first.Id) == expectedAttempts,
                 "A real save waited behind another pair's retry or retried that pair early");
             Console.WriteLine($"PASS {result} automatic pair: {failed} attempts, {healthy} healthy pair attempts, {wakeups} timer callbacks in two simulated minutes; subsequent healthy save runs promptly");
         }
@@ -187,13 +188,16 @@ internal static class BackgroundChecks
         using (var exclusive = new FileStream(filename, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var outcome = await coordinator.RunAutomaticAsync(store.Current.Pairs.Single());
-            Require(outcome == BackgroundRunResult.Failed && model.Pairs.Single().Status == Localizer.T("Ошибка") &&
+            Require(outcome == SyncRunResult.Failed && model.Pairs.Single().Status == Localizer.T("Ошибка") &&
                 !File.Exists(Path.Combine(destination, "report.xlsx")) && await state.LoadAsync(pair.Id) == null,
                 "A real locked-file error did not reach the scheduler as a failed outcome");
         }
-        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == BackgroundRunResult.Completed &&
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == SyncRunResult.Completed &&
             await File.ReadAllTextAsync(Path.Combine(destination, "report.xlsx")) == "last saved version",
             "Automatic synchronization did not recover after releasing the exclusive Windows file handle");
+        await store.UpdateAsync(settings => settings with { Pairs = [settings.Pairs.Single() with { ApprovedRoots = "old approval" }] });
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == SyncRunResult.Skipped,
+            "A pair waiting for manual confirmation was treated as a transfer failure");
         Console.WriteLine("PASS exclusive Windows file lock reaches the scheduler as a failure, then copies the last saved version after unlock");
     }
 
@@ -222,7 +226,7 @@ internal static class BackgroundChecks
         using var store = new SettingsStore(Path.Combine(fixture, "settings.json"));
         await store.UpdateAsync(s => s with { Pairs = [pair, missingDrive, paused, unapproved] });
         var calls = new List<Guid>();
-        var nextResult = BackgroundRunResult.Completed;
+        var nextResult = SyncRunResult.Completed;
         var clock = new TestClock();
         using var scheduler = new BackgroundScheduler(store, scheduled =>
         {
@@ -256,7 +260,7 @@ internal static class BackgroundChecks
             clock.FireTimers(TimeSpan.FromMilliseconds(1)) == 1 && calls.SequenceEqual([pair.Id, pair.Id]),
             "A ready USB reconnection did not start at the first probe");
 
-        nextResult = BackgroundRunResult.Failed;
+        nextResult = SyncRunResult.Failed;
         Directory.Delete(destination);
         SendMessage(listener.Handle, 0x0219, (nint)0x8004, 0);
         clock.FireTimers(TimeSpan.FromMilliseconds(250));
@@ -264,7 +268,7 @@ internal static class BackgroundChecks
         SendMessage(listener.Handle, 0x0219, (nint)0x8000, 0);
         clock.FireTimers(TimeSpan.FromMilliseconds(250));
         Require(calls.Count == 3, "The reconnect failure scenario did not reach the coordinator");
-        nextResult = BackgroundRunResult.Completed;
+        nextResult = SyncRunResult.Completed;
         Directory.Delete(destination);
         SendMessage(listener.Handle, 0x0219, (nint)0x8004, 0);
         clock.FireTimers(TimeSpan.FromMilliseconds(250));
@@ -291,7 +295,7 @@ internal static class BackgroundChecks
             });
             var clock = new TestClock();
             var calls = 0;
-            using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(BackgroundRunResult.Completed); }, () => false, clock, fixture);
+            using var scheduler = new BackgroundScheduler(store, _ => { calls++; return Task.FromResult(SyncRunResult.Completed); }, () => false, clock, fixture);
             clock.FireTimers(TimeSpan.FromSeconds(35));
             Require(calls == 1, "Office fixture missed its initial comparison");
             var lockFile = Path.Combine(source, "~$report.xlsx");
@@ -370,7 +374,7 @@ internal static class BackgroundChecks
         await store.UpdateAsync(s => s with { Pairs = [pair with { ApprovedRoots = plan.Fingerprint, LastSuccess = confirmed }] });
         using var model = new MainViewModel(store);
         using var coordinator = new SyncCoordinator(model, stateStore);
-        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == BackgroundRunResult.Completed, "Valid queued pair was refused");
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == SyncRunResult.Completed, "Valid queued pair was refused");
         Require(model.Status == Localizer.T("Изменений нет.") && !Directory.Exists(Path.Combine(statePath, "journal")) &&
             store.Current.Pairs.Single().LastSuccess == confirmed && (await stateStore.LoadAsync(pair.Id))?.ConfirmedAt == confirmed,
             "An unchanged automatic comparison applied a plan or rewrote its baseline");
@@ -380,10 +384,10 @@ internal static class BackgroundChecks
         File.SetLastWriteTimeUtc(saved, time);
         var queued = store.Current.Pairs.Single();
         await store.UpdateAsync(s => s with { Pairs = [queued with { WatchChanges = false }] });
-        Require(await coordinator.RunAutomaticAsync(queued) == BackgroundRunResult.Deferred && await File.ReadAllTextAsync(target) == "saved",
+        Require(await coordinator.RunAutomaticAsync(queued) == SyncRunResult.Deferred && await File.ReadAllTextAsync(target) == "saved",
             "The dispatcher started an automatic copy from an outdated configuration");
         await store.UpdateAsync(s => s with { Pairs = [queued] });
-        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == BackgroundRunResult.Completed, "Re-enabling automation did not admit the current profile");
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == SyncRunResult.Completed, "Re-enabling automation did not admit the current profile");
         Require(await File.ReadAllTextAsync(target) == "edits" && store.Current.Pairs.Single().LastSuccess > confirmed,
             "A real same-size/time edit was mistaken for a no-op");
         Require((await stateStore.LoadAsync(pair.Id))?.Fingerprint == plan.Fingerprint,

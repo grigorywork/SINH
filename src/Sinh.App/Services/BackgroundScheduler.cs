@@ -3,6 +3,8 @@ using Sinh.Settings;
 
 namespace Sinh.App;
 
+internal enum SyncRunResult { Completed, Deferred, Skipped, Failed }
+
 internal sealed class BackgroundScheduler : IDisposable
 {
     private static readonly TimeSpan FolderProbeInterval = TimeSpan.FromSeconds(30);
@@ -13,6 +15,8 @@ internal sealed class BackgroundScheduler : IDisposable
     private static readonly TimeSpan DeviceReadyRetry = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan DeviceReadyWindow = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan BusyDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan InitialRetryDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromMinutes(5);
 
     private sealed class Schedule : IDisposable
     {
@@ -20,6 +24,8 @@ internal sealed class BackgroundScheduler : IDisposable
         private long lastAttemptTicks = long.MinValue;
         internal TimeSpan NextProbe;
         internal TimeSpan NextWatchAttempt;
+        private TimeSpan retryDelay;
+        internal TimeSpan RetryAt { get; private set; }
         internal bool ConnectionPending;
         internal long DirtyAt;
         internal int WatchFailed;
@@ -34,6 +40,23 @@ internal sealed class BackgroundScheduler : IDisposable
             set => Volatile.Write(ref lastAttemptTicks, value?.Ticks ?? long.MinValue);
         }
         internal TimeSpan ReadyAt => LastAttempt is { } last ? last + FolderProbeInterval : TimeSpan.Zero;
+
+        internal void ClearRetry()
+        {
+            RetryAt = retryDelay = TimeSpan.Zero;
+        }
+
+        internal void DelayRetry(TimeSpan now, bool busy = false)
+        {
+            if (busy)
+            {
+                RetryAt = now + BusyDelay;
+                return;
+            }
+            retryDelay = retryDelay == TimeSpan.Zero ? InitialRetryDelay :
+                TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, MaximumRetryDelay.Ticks));
+            RetryAt = now + retryDelay;
+        }
 
         internal Schedule(BackgroundScheduler owner)
         {
@@ -55,7 +78,7 @@ internal sealed class BackgroundScheduler : IDisposable
     }
 
     private readonly SettingsStore store;
-    private readonly Func<FolderPair, Task<bool>> run;
+    private readonly Func<FolderPair, Task<SyncRunResult>> run;
     private readonly Func<bool> isBusy;
     private readonly WindowsPower? power;
     private readonly TimeProvider clock;
@@ -73,7 +96,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private int polling;
     private volatile bool disposed;
 
-    internal BackgroundScheduler(SettingsStore store, Func<FolderPair, Task<bool>> run, Func<bool> isBusy,
+    internal BackgroundScheduler(SettingsStore store, Func<FolderPair, Task<SyncRunResult>> run, Func<bool> isBusy,
         TimeProvider? clock = null, string? dataDirectory = null, WindowsPower? power = null)
     {
         this.store = store;
@@ -203,10 +226,10 @@ internal sealed class BackgroundScheduler : IDisposable
                         if (age >= TimeSpan.Zero) schedule.LastAttempt = Elapsed - age;
                     }
                 }
+                var dirtyAt = Volatile.Read(ref schedule.DirtyAt);
                 try
                 {
                     var now = Elapsed;
-                    var dirtyAt = Volatile.Read(ref schedule.DirtyAt);
                     var interval = pair.IntervalMinutes > 0 ? pair.IntervalMinutes : settings.ScanMinutes;
                     var cooledDown = now >= schedule.ReadyAt;
                     var intervalDue = cooledDown && (pair.IntervalMinutes > 0 || pair.WatchChanges) &&
@@ -220,27 +243,36 @@ internal sealed class BackgroundScheduler : IDisposable
                         continue;
                     }
                     if (schedule.Resolved == null && !forceProbe && !watcherFailed && now < schedule.NextProbe) continue;
-                    if (intervalDue || eventDue || forceProbe || watcherFailed || now >= schedule.NextProbe)
+                    if ((now >= schedule.RetryAt && (intervalDue || eventDue)) ||
+                        forceProbe || watcherFailed || now >= schedule.NextProbe)
                         ProbeFolders(pair, schedule, now, ref mounts);
 
                     var connected = pair.AutoOnConnect && schedule.ConnectionPending;
-                    if (schedule.Resolved == null || (!connected && !intervalDue && !eventDue)) continue;
+                    if (schedule.Resolved == null || now < schedule.RetryAt || (!connected && !intervalDue && !eventDue)) continue;
                     if (disposed || !ReferenceEquals(pair, store.Current.Pairs.FirstOrDefault(p => p.Id == pair.Id))) continue;
                     // Keep a newer notification if one arrived while the folders were being probed.
                     Interlocked.CompareExchange(ref schedule.DirtyAt, 0, dirtyAt);
-                    if (await run(pair).ConfigureAwait(false))
+                    var result = await run(pair).ConfigureAwait(false);
+                    if (result is SyncRunResult.Completed or SyncRunResult.Skipped)
                     {
                         schedule.LastAttempt = Elapsed;
                         schedule.ConnectionPending = false;
+                        schedule.ClearRetry();
                     }
                     else
                     {
                         Interlocked.CompareExchange(ref schedule.DirtyAt, dirtyAt, 0);
-                        return;
+                        var finished = Elapsed;
+                        // Scheduled-only executions still follow their configured interval after a real error.
+                        if (result == SyncRunResult.Failed && !connected && !pair.WatchChanges)
+                            schedule.LastAttempt = finished;
+                        schedule.DelayRetry(finished, result == SyncRunResult.Deferred && isBusy());
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
+                    Interlocked.CompareExchange(ref schedule.DirtyAt, dirtyAt, 0);
+                    schedule.DelayRetry(Elapsed);
                     System.Diagnostics.Debug.WriteLine("SITHI scheduler: " + ex.Message);
                 }
             }
@@ -267,11 +299,11 @@ internal sealed class BackgroundScheduler : IDisposable
                 due = schedule.NextProbe - now;
             if (schedule.Resolved != null)
             {
+                var runDue = TimeSpan.MaxValue;
                 if (pair.WatchChanges || pair.IntervalMinutes > 0)
                 {
                     var interval = TimeSpan.FromMinutes(pair.IntervalMinutes > 0 ? pair.IntervalMinutes : scanMinutes);
-                    var intervalDue = schedule.LastAttempt is { } last ? last + interval - now : TimeSpan.Zero;
-                    if (intervalDue < due) due = intervalDue;
+                    runDue = schedule.LastAttempt is { } last ? last + interval - now : TimeSpan.Zero;
                 }
                 var dirtyAt = Volatile.Read(ref schedule.DirtyAt);
                 if (pair.WatchChanges && dirtyAt != 0)
@@ -279,9 +311,13 @@ internal sealed class BackgroundScheduler : IDisposable
                     var debounce = ChangeDelay - clock.GetElapsedTime(dirtyAt);
                     var cooldown = schedule.ReadyAt - now;
                     var eventDue = debounce > cooldown ? debounce : cooldown;
-                    if (eventDue < due) due = eventDue;
+                    if (eventDue < runDue) runDue = eventDue;
                 }
-                if (pair.AutoOnConnect && schedule.ConnectionPending) due = BusyDelay;
+                if (pair.AutoOnConnect && schedule.ConnectionPending) runDue = TimeSpan.Zero;
+                var retryDue = schedule.RetryAt - now;
+                if (retryDue > runDue) runDue = retryDue;
+                if (runDue <= TimeSpan.Zero) runDue = BusyDelay;
+                if (runDue < due) due = runDue;
             }
             // After a failed attempt, retry with a delay instead of spinning on an overdue deadline.
             if (due <= TimeSpan.Zero) due = BusyDelay;
@@ -308,7 +344,10 @@ internal sealed class BackgroundScheduler : IDisposable
         }
 
         if (pair.AutoOnConnect && (previous?.Source != available.Source || previous.Destination != available.Destination))
+        {
             schedule.ConnectionPending = true;
+            schedule.ClearRetry();
+        }
         if (pair.WatchChanges && now < schedule.NextWatchAttempt) return;
 
         try { schedule.Watchers.Update(available, pair.WatchChanges, dataDirectory); }

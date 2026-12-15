@@ -81,6 +81,9 @@ try {
         $load.VerifyWorkers()
         $now = $clock.Elapsed.TotalSeconds
         $soak.Process.Refresh()
+        if (-not $soak.Process.HasExited -and $now -gt $Seconds + 300) {
+            throw 'The core process did not exit within five minutes of its planned deadline. Preserve the last check reports.'
+        }
         $hostProcess.Refresh()
         if ($now - $lastSample -ge 10 -or $soak.Process.HasExited) {
             $healthy = -not $soak.Process.HasExited

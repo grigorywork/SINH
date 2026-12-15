@@ -1,11 +1,11 @@
 name: SITHI lightweight cycle · five-hour Windows audit
 on:
   push:
-    branches: [audit/sithi-lightweight-2026-12-15]
+    branches: [audit/sithi-lightweight-recovery]
 permissions:
   contents: read
 concurrency:
-  group: sithi-lightweight-2026-12-15
+  group: sithi-lightweight-recovery
   cancel-in-progress: false
 env:
   AUDIT_SOURCE: e3572b259f308bf89c5fb7eef197b19c45fc39b3
@@ -38,6 +38,7 @@ jobs:
           name: sithi-lightweight-smoke
           path: artifacts/smoke
       - name: Measure quiet baseline then run 18,000 seconds under load
+        timeout-minutes: 330
         shell: pwsh
         run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 18000 -Seed 97000000
       - name: Verify measured duration, sustained pressure and test results

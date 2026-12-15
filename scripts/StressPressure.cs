@@ -91,8 +91,8 @@ public sealed class StressPressure : IDisposable
                     disk.ReadExactly(buffer);
                     Interlocked.Add(ref diskRead, buffer.Length);
                 }
-                // Cap each stream around 48 MiB/s, while keeping pressure on filesystem flushes.
-                var ahead = (index + 1) * 21 - (int)pass.ElapsedMilliseconds;
+                // Leave disk bandwidth for runner telemetry while still forcing sustained flushes.
+                var ahead = (index + 1) * 31 - (int)pass.ElapsedMilliseconds;
                 if (ahead > 0) stop.Token.WaitHandle.WaitOne(ahead);
             }
         }

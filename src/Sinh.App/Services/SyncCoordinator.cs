@@ -43,14 +43,13 @@ internal sealed class SyncCoordinator : IDisposable
             if (model.ActivePairId is { } id && model.Store.Current.Pairs.FirstOrDefault(p => p.Id == id)?.Paused == true) cancellation?.Cancel();
         });
     }
-    internal async Task<bool> RunAutomaticAsync(Sinh.Settings.FolderPair scheduled)
+    internal async Task<BackgroundRunResult> RunAutomaticAsync(Sinh.Settings.FolderPair scheduled)
     {
-        if (model.Busy || model.BatchActive || model.DialogOpen) return false;
+        if (model.Busy || model.BatchActive || model.DialogOpen) return BackgroundRunResult.Deferred;
         var pair = model.Pairs.FirstOrDefault(p => p.Pair.Id == scheduled.Id);
         if (pair == null || !BackgroundScheduler.IsEnabled(scheduled) ||
-            !ReferenceEquals(scheduled, model.Store.Current.Pairs.FirstOrDefault(p => p.Id == scheduled.Id))) return false;
-        await RunAsync(pair, true, scheduled);
-        return true;
+            !ReferenceEquals(scheduled, model.Store.Current.Pairs.FirstOrDefault(p => p.Id == scheduled.Id))) return BackgroundRunResult.Deferred;
+        return await RunAsync(pair, true, scheduled) ? BackgroundRunResult.Completed : BackgroundRunResult.Failed;
     }
     private async Task<bool> RunAsync(PairViewModel pair, bool apply, Sinh.Settings.FolderPair? scheduled = null)
     {

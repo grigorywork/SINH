@@ -86,7 +86,35 @@ internal static class BackgroundChecks
         await VerifyOfficeEventsAsync(root);
         await VerifyConfigurationBackupsAsync(root);
         await VerifyUnchangedRunAsync(root, source, destination, saved);
+        await ReproduceAutomaticErrorResultAsync(root);
         Console.WriteLine("PASS idle scheduler, USB reconnect, watcher debounce, exclusions, file types and control scan; unchanged run leaves state and journal alone");
+    }
+
+    private static async Task ReproduceAutomaticErrorResultAsync(string root)
+    {
+        var fixture = Directory.CreateDirectory(Path.Combine(root, "locked-office"));
+        var source = fixture.CreateSubdirectory("from").FullName;
+        var destination = fixture.CreateSubdirectory("to").FullName;
+        var filename = Path.Combine(source, "report.xlsx");
+        await File.WriteAllTextAsync(filename, "last saved version");
+        var state = new StateStore(Path.Combine(fixture.FullName, "state"));
+        var pair = new FolderPair { Source = source, Destination = destination, WatchChanges = true };
+        var request = new SyncRequest(pair.Id, PathRules.StableRoot(source), PathRules.StableRoot(destination));
+        using var store = new SettingsStore(Path.Combine(fixture.FullName, "settings.json"));
+        await store.UpdateAsync(settings => settings with { Pairs = [pair with { ApprovedRoots = SyncPlanner.Fingerprint(request) }] });
+        using var model = new MainViewModel(store);
+        using var coordinator = new SyncCoordinator(model, state);
+
+        using (var exclusive = new FileStream(filename, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var admitted = await coordinator.RunAutomaticAsync(store.Current.Pairs.Single());
+            Require(admitted && model.Pairs.Single().Status == Localizer.T("Ошибка") && !File.Exists(Path.Combine(destination, "report.xlsx")) &&
+                await state.LoadAsync(pair.Id) == null, "Expected the scheduler callback to report admission after a real file-read error");
+        }
+        Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) &&
+            await File.ReadAllTextAsync(Path.Combine(destination, "report.xlsx")) == "last saved version",
+            "Automatic synchronization did not recover after releasing the exclusive Windows file handle");
+        Console.WriteLine("REPRO coordinator reports true after an admitted automatic sync returns a genuine locked-file error; retry succeeds after unlock");
     }
 
     private static async Task VerifyWakeupsAsync(SettingsStore store, FolderPair pair, string data)

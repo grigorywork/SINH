@@ -8,7 +8,7 @@ concurrency:
   group: sithi-lightweight-regression
   cancel-in-progress: false
 env:
-  AUDIT_SOURCE: 5dba6f4ebe0ed8ae18bbe56f0eeead33fd2ee30c
+  AUDIT_SOURCE: ee9ec0f17572d4c85b810c894697a6abe6ac9788
 jobs:
   pressure:
     name: Five hours of core and WPF under sustained pressure

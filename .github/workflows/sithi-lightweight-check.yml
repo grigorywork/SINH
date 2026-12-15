@@ -1,14 +1,14 @@
-name: SITHI lightweight cycle · five-hour Windows audit
+name: SITHI lightweight cycle · five-hour Windows regression
 on:
   push:
-    branches: [audit/sithi-lightweight-recovery]
+    branches: [audit/sithi-lightweight-regression]
 permissions:
   contents: read
 concurrency:
-  group: sithi-lightweight-recovery
+  group: sithi-lightweight-regression
   cancel-in-progress: false
 env:
-  AUDIT_SOURCE: e3572b259f308bf89c5fb7eef197b19c45fc39b3
+  AUDIT_SOURCE: 5dba6f4ebe0ed8ae18bbe56f0eeead33fd2ee30c
 jobs:
   pressure:
     name: Five hours of core and WPF under sustained pressure
@@ -29,18 +29,18 @@ jobs:
       - name: Verify the pressure harness on a disposable Windows fixture
         shell: pwsh
         run: |
-          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 95000000
+          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 98000000
           python ./scripts/Verify-Pressure.py ./artifacts/smoke --seconds 90 --source $env:AUDIT_SOURCE
       - name: Preserve pressure smoke evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-lightweight-smoke
+          name: sithi-lightweight-regression-smoke
           path: artifacts/smoke
       - name: Measure quiet baseline then run 18,000 seconds under load
         timeout-minutes: 330
         shell: pwsh
-        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 18000 -Seed 97000000
+        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 18000 -Seed 99000000
       - name: Verify measured duration, sustained pressure and test results
         shell: pwsh
         run: |
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-lightweight-audit
+          name: sithi-lightweight-regression
           path: |
             artifacts/stress
             sithi-source/artifacts/windows-validation

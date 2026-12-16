@@ -2,9 +2,9 @@
 
 Программа синхронизации файлов USB/ПК.
 
-[Предыдущая опубликованная версия SINH.exe 0.6.0-preview.1](https://github.com/grigorywork/SINH/releases/download/v0.6.0-preview.1/SINH.exe) · [ZIP, исходники и SHA256](https://github.com/grigorywork/SINH/releases/tag/v0.6.0-preview.1)
+[Скачать SITHI.exe для Windows x64](https://github.com/grigorywork/SINH/releases/download/v0.7.0-preview.2/SITHI.exe) · [ZIP, исходники и SHA256](https://github.com/grigorywork/SINH/releases/tag/v0.7.0-preview.2)
 
-Ветка SITHI 0.7.0-preview.1 включает пакетный перенос, вид «Мини» и размеры пар. Существующие настройки, пары и история загружаются из прежнего каталога `%LOCALAPPDATA%/SINH`.
+SITHI 0.7.0-preview.2 уменьшает число фоновых повторов проблемной пары и позволяет исправным парам продолжать синхронизацию. Существующие настройки, пары и история загружаются из каталога `%LOCALAPPDATA%/SINH`.
 
 Самостоятельный синхронизатор папок для Windows 10/11 x64. C# / .NET 10 LTS / WPF / MVVM, компоненты Material Design. Результаты проверок этой ветки приведены в [docs/NEXT-CHAT.md](docs/NEXT-CHAT.md). Linux-интерфейс — следующий порт после проверки Windows.
 

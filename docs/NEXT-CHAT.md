@@ -1,4 +1,6 @@
-# SITHI 0.7.0-preview.1
+# SITHI 0.7.0-preview.2
+
+Предварительная версия 0.7.0-preview.2 включает исправления фонового планировщика из PR №8. Для подготовки выпуска изменены номер версии и документация. Исходник планировщика `ee9ec0f` прошёл отдельный пятичасовой прогон. [Выпуск](https://github.com/grigorywork/SINH/releases/tag/v0.7.0-preview.2) · [Отчёт прогона](https://github.com/grigorywork/SINH/actions/runs/49512969035)
 
 Опубликованная тестовая сборка SITHI 0.7.0-preview.1 соответствует исходнику `b9e4173`. [Выпуск](https://github.com/grigorywork/SINH/releases/tag/v0.7.0-preview.1) · [Прогон Windows](https://github.com/grigorywork/SINH/actions/runs/46944423836) · [PR #1](https://github.com/grigorywork/SINH/pull/1)
 

@@ -1,0 +1,68 @@
+name: Publish SITHI 0.7.0-preview.2
+on:
+  push:
+    branches: [release-assets/sithi-v0.7.0-preview.2]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-sithi-v0.7.0-preview.2
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'grigorywork/SINH'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SITHI_TAG: v0.7.0-preview.2
+      SITHI_SOURCE: c3e8bcc9251f4d3d74628affb53b0e8f1b51d3a8
+      SITHI_BUILD_RUN: '49763556414'
+      SITHI_RELEASE_ID: '484540247'
+      SITHI_EXE_SHA: afaeab30bb491c4d629d5b0929b9ba9ea45ff38ab62cd4698765c9b93e56ab13
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the tested Windows binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$SITHI_BUILD_RUN" --json conclusion,headSha |
+            jq -e --arg sha "$SITHI_SOURCE" '.conclusion == "success" and .headSha == $sha'
+          release_work="$RUNNER_TEMP/sithi-preview-2"
+          mkdir -p "$release_work"
+          gh run download "$SITHI_BUILD_RUN" --name SITHI-win-x64-test --dir "$release_work/bundle"
+          gh run download "$SITHI_BUILD_RUN" --name windows-validation --dir "$release_work/validation"
+          cd "$release_work"
+          smoke_report="$(find validation -name portable.json -type f)"
+          test "$(jq -r '.Hash | ascii_downcase' "$smoke_report")" = "$SITHI_EXE_SHA"
+          cp bundle/SITHI.exe .
+          printf '%s  SITHI.exe\n' "$SITHI_EXE_SHA" | sha256sum -c
+          (cd bundle && zip -q -6 -r ../SITHI-win-x64.zip .)
+          unzip -tq SITHI-win-x64.zip
+          test "$(unzip -p SITHI-win-x64.zip SITHI.exe | sha256sum | cut -d ' ' -f 1)" = "$SITHI_EXE_SHA"
+          sha256sum SITHI.exe SITHI-win-x64.zip > SHA256SUMS.txt
+      - name: Upload and verify the assets before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID" |
+            jq -e --arg tag "$SITHI_TAG" --arg sha "$SITHI_SOURCE" \
+            '.draft and .prerelease and .tag_name == $tag and .target_commitish == $sha'
+          cd "$RUNNER_TEMP/sithi-preview-2"
+          for asset in SITHI.exe SITHI-win-x64.zip SHA256SUMS.txt; do
+            expected="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
+            existing="$(gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID/assets" \
+              --jq ".[] | select(.name == \"$asset\") | .digest")"
+            if [[ -z "$existing" ]]; then
+              gh release upload "$SITHI_TAG" "$asset"
+              existing="$(gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID/assets" \
+                --jq ".[] | select(.name == \"$asset\") | .digest")"
+            fi
+            test "$existing" = "$expected"
+          done
+          gh release edit "$SITHI_TAG" --draft=false --prerelease --latest=false \
+            --notes-file "$GITHUB_WORKSPACE/.github/sithi-preview2-notes.md"
+          gh release view "$SITHI_TAG" --json isDraft,isPrerelease,tagName,url

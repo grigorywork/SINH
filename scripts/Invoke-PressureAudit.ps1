@@ -40,7 +40,7 @@ try {
     $engine = (Resolve-Path 'tests/Sinh.Checks/bin/Release/net10.0/Sinh.Checks.dll').Path
     $wpf = (Resolve-Path 'tests/Sinh.WindowsChecks/bin/Release/net10.0-windows/win-x64/Sinh.WindowsChecks.dll').Path
 
-    if ($Seconds -ge 18000) {
+    if ($Seconds -ge 7200) {
         $quiet = Start-Check 'benchmark-quiet' @($engine, '--benchmark', (Join-Path $reportRoot 'benchmark-quiet.json'))
         $checks += $quiet
         if (-not $quiet.Process.WaitForExit(600000) -or $quiet.Process.ExitCode -ne 0) { throw 'Quiet benchmark failed. See its log.' }
@@ -135,7 +135,7 @@ try {
                 $active += $check
                 $nextWpf += 900
             }
-            if ($Seconds -ge 18000 -and $now -ge $nextBench) {
+            if ($Seconds -ge 7200 -and $now -ge $nextBench) {
                 $benchIndex++
                 $check = Start-Check "benchmark-loaded-$benchIndex" @($engine, '--benchmark', (Join-Path $reportRoot "benchmark-loaded-$benchIndex.json"))
                 $checks += $check

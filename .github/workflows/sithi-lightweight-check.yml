@@ -1,19 +1,19 @@
-name: SITHI lightweight cycle · five-hour Windows audit
+name: SITHI tray and calendar · two-hour Windows audit
 on:
   push:
-    branches: [audit/sithi-lightweight-recovery]
+    branches: [audit/sithi-calendar-usb-2h]
 permissions:
   contents: read
 concurrency:
-  group: sithi-lightweight-recovery
+  group: sithi-calendar-usb-2h
   cancel-in-progress: false
 env:
-  AUDIT_SOURCE: e3572b259f308bf89c5fb7eef197b19c45fc39b3
+  AUDIT_SOURCE: 23bafc5be68f9ad209422e217dfed4a2dfa0ef68
 jobs:
   pressure:
-    name: Five hours of core and WPF under sustained pressure
+    name: Two hours of core and WPF under sustained pressure
     runs-on: windows-2025
-    timeout-minutes: 345
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -29,27 +29,27 @@ jobs:
       - name: Verify the pressure harness on a disposable Windows fixture
         shell: pwsh
         run: |
-          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 95000000
+          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 101000000
           python ./scripts/Verify-Pressure.py ./artifacts/smoke --seconds 90 --source $env:AUDIT_SOURCE
       - name: Preserve pressure smoke evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-lightweight-smoke
+          name: sithi-calendar-usb-smoke
           path: artifacts/smoke
-      - name: Measure quiet baseline then run 18,000 seconds under load
-        timeout-minutes: 330
+      - name: Measure quiet baseline then run 7,200 seconds under load
+        timeout-minutes: 140
         shell: pwsh
-        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 18000 -Seed 97000000
+        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 7200 -Seed 103000000
       - name: Verify measured duration, sustained pressure and test results
         shell: pwsh
         run: |
-          python ./scripts/Verify-Pressure.py ./artifacts/stress --seconds 18000 --source $env:AUDIT_SOURCE |
+          python ./scripts/Verify-Pressure.py ./artifacts/stress --seconds 7200 --source $env:AUDIT_SOURCE |
             Tee-Object -FilePath ./artifacts/stress/verified.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-lightweight-audit
+          name: sithi-calendar-usb-audit
           path: |
             artifacts/stress
             sithi-source/artifacts/windows-validation

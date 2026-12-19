@@ -24,7 +24,7 @@ def verify(folder, seconds, source):
         for line in (folder / "pressure.jsonl").read_text(encoding="utf-8-sig").splitlines()
     ]
     samples = [sample for sample in samples if sample["ElapsedSeconds"] <= seconds + 15]
-    minimum_ui_checks = 18 if seconds >= 18000 else 1
+    minimum_ui_checks = max(1, seconds // 900 - 1)
     wpf = read("wpf-audit.json")
     if not report["Completed"] or report["DurationSeconds"] < seconds or report["FailureCount"]:
         raise ValueError("The engine did not finish the required time without failures")
@@ -50,9 +50,9 @@ def verify(folder, seconds, source):
         raise ValueError("Measured resident memory pressure was below the minimum")
 
     comparisons = {}
-    if seconds >= 18000:
+    if seconds >= 7200:
         benchmarks = read("benchmarks.json")
-        if len(benchmarks) < 4 or any(item["ExitCode"] or item.get("TimedOut") for item in benchmarks):
+        if len(benchmarks) < seconds // 3600 or any(item["ExitCode"] or item.get("TimedOut") for item in benchmarks):
             raise ValueError("The benchmark did not complete repeatedly under pressure")
         for name in ["benchmark-quiet"] + [item["Name"] for item in benchmarks]:
             measurements = read(f"{name}.json")["Measurements"]

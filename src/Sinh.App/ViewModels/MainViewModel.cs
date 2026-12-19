@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using Sinh.Core;
 using Sinh.Settings;
 
 namespace Sinh.App;
@@ -22,6 +23,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public Func<PairViewModel, bool, Task<bool>>? RunPair { get; set; }
     public Action? CancelRun { get; set; }
     internal event Action<int>? SelectionSynchronized;
+    internal event Action? ActivityChanged;
+    private IReadOnlyList<Operation> transferOperations = [];
+    private int appliedOperations;
+    internal bool WritingFiles => transferOperations.Count != 0;
+    internal int PendingFiles { get; private set; }
+    internal int PendingPairs { get; private set; }
     private bool batchActive, stopBatch;
     private TaskCompletionSource? batchCompletion;
     public bool BatchActive => Volatile.Read(ref batchActive);
@@ -34,7 +41,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private bool dialogOpen;
     public bool DialogOpen => Volatile.Read(ref dialogOpen);
     public Guid? ActivePairId { get; set; }
-    public void RefreshCommands() { Add.Refresh(); Edit.Refresh(); Pause.Refresh(); Compare.Refresh(); Sync.Refresh(); Stop.Refresh(); History.Refresh(); Settings.Refresh(); Remove.Refresh(); }
+    public void RefreshCommands() { Add.Refresh(); Edit.Refresh(); Pause.Refresh(); Compare.Refresh(); Sync.Refresh(); Stop.Refresh(); History.Refresh(); Settings.Refresh(); Remove.Refresh(); ActivityChanged?.Invoke(); }
     private string status = "Создайте пару папок. Новые пары запускаются вручную.";
     private object?[] statusArgs = [];
     private Exception? error;
@@ -49,7 +56,28 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool ProgressIndeterminate => progress.Total <= 0 && WindowMotion.Enabled;
     internal void RefreshMotion() => Raise(nameof(ProgressIndeterminate));
     public string ProgressInfo => progress.Stage == "Применение" ? Localizer.Format("ProgressOperations", progress.Completed, progress.Total) : progress.Total > 0 ? Localizer.Format("ProgressBytes", progress.Completed / 1048576d, progress.Total / 1048576d) : Localizer.Format("ProgressScan", progress.Completed / 1048576d);
-    public void ReportProgress(Sinh.Core.SyncProgress value) { progress = value; SetStatus("StagePath", value.Stage, value.Path); Raise(nameof(ProgressValue)); Raise(nameof(ProgressIndeterminate)); Raise(nameof(ProgressInfo)); }
+    public void ReportProgress(SyncProgress value)
+    {
+        progress = value;
+        if (value.Stage == "Применение" && WritingFiles)
+        {
+            var oldCount = PendingFiles;
+            var completed = (int)Math.Clamp(value.Completed, 0, transferOperations.Count);
+            while (appliedOperations < completed)
+                if (transferOperations[appliedOperations++].Kind == OperationKind.CopyFile) PendingFiles--;
+            if (PendingFiles != oldCount) ActivityChanged?.Invoke();
+        }
+        SetStatus("StagePath", value.Stage, value.Path);
+        Raise(nameof(ProgressValue)); Raise(nameof(ProgressIndeterminate)); Raise(nameof(ProgressInfo));
+    }
+
+    internal void TrackTransfer(IReadOnlyList<Operation> operations)
+    {
+        transferOperations = operations;
+        appliedOperations = 0;
+        PendingFiles = operations.Count(op => op.Kind == OperationKind.CopyFile);
+        ActivityChanged?.Invoke();
+    }
     public MainViewModel(SettingsStore store)
     {
         Store = store;
@@ -112,19 +140,22 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var selectedIds = Pairs.Where(p => !p.Pair.Paused).Select(p => p.Pair.Id).ToArray();
         if (selectedIds.Length == 0) return;
         var completed = 0;
-        batchActive = true; stopBatch = false; batchCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously); RefreshCommands();
+        batchActive = true; stopBatch = false; PendingPairs = selectedIds.Length;
+        batchCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously); RefreshCommands();
         try
         {
             foreach (var id in selectedIds)
             {
                 if (stopBatch) break;
+                PendingPairs--;
+                ActivityChanged?.Invoke();
                 var row = Pairs.FirstOrDefault(p => p.Pair.Id == id);
                 if (row == null || Store.Current.Pairs.FirstOrDefault(p => p.Id == id)?.Paused != false) continue;
                 if (!await RunPair(row, true)) break;
                 completed++;
             }
         }
-        finally { batchActive = false; batchCompletion.TrySetResult(); RefreshCommands(); }
+        finally { PendingPairs = 0; batchActive = false; batchCompletion.TrySetResult(); RefreshCommands(); }
         if (!stopBatch && completed == selectedIds.Length)
         {
             SetStatus("Всё синхронизировано");

@@ -33,6 +33,8 @@ public sealed record FolderPair
     public bool AutoOnConnect { get; init; }
     public bool WatchChanges { get; init; }
     public int IntervalMinutes { get; init; }
+    public CalendarSyncSchedule? Calendar { get; init; }
+    public DateOnly? LastCalendarDay { get; init; }
     public IReadOnlyList<string> Exclusions { get; init; } = [];
     public IReadOnlyList<string> IncludedExtensions { get; init; } = [];
     public Guid? UsbId { get; init; }

@@ -35,6 +35,34 @@ try
         Require(store.Current.HistoryRetentionDays == 0 && store.Current.HistoryLimitMiB == 4096, "Unexpected history defaults");
         var p = new FolderPair(); Require(p.Mode == SyncMode.Updates && !p.AllowDeletes && !p.AutoOnConnect && p.IntervalMinutes == 0, "Unsafe pair defaults");
     });
+    await Check("calendar schedules skip duplicate days, catch up once and survive reload", async () =>
+    {
+        var utc = TimeZoneInfo.Utc;
+        var now = new DateTimeOffset(2026, 12, 14, 8, 0, 0, TimeSpan.Zero);
+        var everyOther = CalendarSyncSchedule.Create(CalendarFrequency.EveryOtherDay, new TimeOnly(9, 0), DayOfWeek.Monday, now, utc);
+        Require(everyOther.NextSlot(now, utc, null).At == now.AddHours(1), "First alternate-day slot was not anchored");
+        var later = now.AddDays(5).AddHours(2);
+        var missed = everyOther.NextSlot(later, utc, null);
+        Require(missed.At == now.AddDays(4).AddHours(1) &&
+            everyOther.NextSlot(later, utc, missed.Day).At == now.AddDays(6).AddHours(1), "Missed alternate-day slots were replayed or skipped incorrectly");
+        var weekly = CalendarSyncSchedule.Create(CalendarFrequency.Weekly, new TimeOnly(7, 0), DayOfWeek.Monday, now, utc);
+        Require(weekly.NextSlot(now, utc, null).At == now.AddDays(7).AddHours(-1), "Weekly slot repeated on the day it was configured after its time");
+        var start = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 2, DayOfWeek.Sunday);
+        var end = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 11, 1, DayOfWeek.Sunday);
+        var year = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), TimeSpan.FromHours(1), start, end);
+        var eastern = TimeZoneInfo.CreateCustomTimeZone("Calendar test", TimeSpan.FromHours(-5), "Calendar test", "Standard time", "Summer time", [year]);
+        var springDay = new DateOnly(2026, 3, 8);
+        var spring = new CalendarSyncSchedule(CalendarFrequency.Daily, new TimeOnly(2, 30), springDay);
+        Require(spring.NextSlot(new DateTimeOffset(2026, 3, 8, 6, 0, 0, TimeSpan.Zero), eastern, null).At ==
+            new DateTimeOffset(2026, 3, 8, 7, 0, 0, TimeSpan.Zero), "A missing spring-forward time did not move to the first valid minute");
+        var path = Path.Combine(temp, "calendar-settings.json");
+        using (var store = new SettingsStore(path))
+            await store.UpdateAsync(s => s with { Pairs = [new FolderPair { Source = "A", Destination = "B", Calendar = everyOther, LastCalendarDay = missed.Day }] });
+        using var reloaded = new SettingsStore(path);
+        await reloaded.LoadAsync();
+        Require(reloaded.Current.Pairs.Single() is { } pair && pair.Calendar == everyOther && pair.LastCalendarDay == missed.Day,
+            "Calendar and handled slot did not survive reload");
+    });
     await Check("atomic settings roundtrip, Unicode, schema migration", async () =>
     {
         var path = Path.Combine(temp, "roundtrip.json");

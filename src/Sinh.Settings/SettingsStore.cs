@@ -166,7 +166,15 @@ public sealed class SettingsStore : IDisposable
             var included = old != null && ReferenceEquals(p.IncludedExtensions, old.IncludedExtensions)
                 ? old.IncludedExtensions : Array.AsReadOnly((p.IncludedExtensions ?? []).ToArray());
             var valid = !string.IsNullOrWhiteSpace(p.Source) && !string.IsNullOrWhiteSpace(p.Destination);
-            return p with { Name = string.IsNullOrWhiteSpace(p.Name) ? "Новая пара" : p.Name, Source = p.Source ?? "", Destination = p.Destination ?? "", Exclusions = exclusions, IncludedExtensions = included, IntervalMinutes = Math.Clamp(p.IntervalMinutes, 0, 10080), Paused = p.Paused || !valid, ApprovedRoots = valid ? p.ApprovedRoots : null };
+            var calendar = p.Calendar is { FirstDay.Year: >= 2000 and <= 9998 } agenda && Enum.IsDefined(agenda.Frequency) ? agenda : null;
+            var lastCalendarDay = calendar != null && p.LastCalendarDay is { Year: <= 9998 } last && last >= calendar.FirstDay ? last : (DateOnly?)null;
+            return p with
+            {
+                Name = string.IsNullOrWhiteSpace(p.Name) ? "Новая пара" : p.Name,
+                Source = p.Source ?? "", Destination = p.Destination ?? "", Exclusions = exclusions, IncludedExtensions = included,
+                IntervalMinutes = Math.Clamp(p.IntervalMinutes, 0, 10080), Calendar = calendar, LastCalendarDay = lastCalendarDay,
+                Paused = p.Paused || !valid, ApprovedRoots = valid ? p.ApprovedRoots : null
+            };
         }).ToArray();
         return Array.AsReadOnly(result);
     }

@@ -1,4 +1,6 @@
-# SITHI 0.7.0-preview.2
+# SITHI 0.7.0-preview.3
+
+Предварительная версия 0.7.0-preview.3 объединяет проверенное состояние PR №9 и значок №10 из PR №10. Состав выпуска подтверждают два двухчасовых прогона и целевые проверки интерфейса. [Выпуск](https://github.com/grigorywork/SINH/releases/tag/v0.7.0-preview.3) · [Регрессия Windows](https://github.com/grigorywork/SINH/actions/runs/50570362645)
 
 ## Единый значок SITHI
 

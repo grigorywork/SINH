@@ -1,14 +1,14 @@
-name: SITHI tray and calendar · two-hour Windows audit
+name: SITHI tray and calendar · two-hour Windows regression
 on:
   push:
-    branches: [audit/sithi-calendar-usb-2h]
+    branches: [audit/sithi-calendar-usb-regression]
 permissions:
   contents: read
 concurrency:
-  group: sithi-calendar-usb-2h
+  group: sithi-calendar-usb-regression
   cancel-in-progress: false
 env:
-  AUDIT_SOURCE: 23bafc5be68f9ad209422e217dfed4a2dfa0ef68
+  AUDIT_SOURCE: 6acd176debe8344d285c3ca0e180d2ef6f067d21
 jobs:
   pressure:
     name: Two hours of core and WPF under sustained pressure
@@ -29,18 +29,18 @@ jobs:
       - name: Verify the pressure harness on a disposable Windows fixture
         shell: pwsh
         run: |
-          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 101000000
+          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 106000000
           python ./scripts/Verify-Pressure.py ./artifacts/smoke --seconds 90 --source $env:AUDIT_SOURCE
       - name: Preserve pressure smoke evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-calendar-usb-smoke
+          name: sithi-calendar-usb-regression-smoke
           path: artifacts/smoke
       - name: Measure quiet baseline then run 7,200 seconds under load
         timeout-minutes: 140
         shell: pwsh
-        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 7200 -Seed 103000000
+        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 7200 -Seed 107000000
       - name: Verify measured duration, sustained pressure and test results
         shell: pwsh
         run: |
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-calendar-usb-audit
+          name: sithi-calendar-usb-regression
           path: |
             artifacts/stress
             sithi-source/artifacts/windows-validation

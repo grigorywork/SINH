@@ -59,7 +59,8 @@ internal static class Program
         var window = new MainWindow(model); app.MainWindow = window;
         window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(window.IsLoaded && window.IsVisible, "MainWindow did not load");
-        Require(window.Icon != null, "Window icon missing");
+        var mark = (Image)window.FindName("BrandIcon");
+        Require(window.Icon is BitmapFrame { PixelWidth: 256 } && ReferenceEquals(mark.Source, window.Icon), "The title and window must use the shared SITHI icon");
         Require(window.FindResource("MaterialDesignOutlinedButton") is Style, "Material Design resources missing");
         Console.WriteLine("PASS WPF main XAML, icon and Material Design runtime resources");
         Require(TransitionAssist.GetDisableTransitions(window) == !WindowMotion.Enabled && RippleAssist.GetIsDisabled(window) == !WindowMotion.Enabled, "Reduced-motion policy did not reach Material Design controls");
@@ -83,6 +84,8 @@ internal static class Program
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(Children<Expander>(settings).All(e => e.Content != null), "Lazy settings panel failed");
         Require(Children<Expander>(settings).Count() == 5, "Settings contain redundant sections");
+        Require(ReferenceEquals(settings.Icon, window.Icon) && Children<Image>(settings).Any(image => ReferenceEquals(image.Source, window.Icon)),
+            "The settings window and About panel must use the shared SITHI icon");
         Require(!Children<TextBlock>(settings).Any(t => t.Text.Contains("NoteLS")) && !Children<RadioButton>(settings).Any(b => b.GroupName == "Icons"), "Removed branding or icon picker remains");
         Console.WriteLine("PASS five lazy settings sections without legacy icon picker or branding");
         Capture(settings, "settings-ru");

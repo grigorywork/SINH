@@ -28,8 +28,8 @@ internal sealed class TrayService : IDisposable
         this.store = store;
         this.window = window;
         this.model = model;
-        using (var stream = System.Windows.Application.GetResourceStream(AssetUris.For("Assets/mirror.ico"))!.Stream)
-        using (var icon = new Icon(stream))
+        using (var stream = System.Windows.Application.GetResourceStream(AssetUris.AppIcon)!.Stream)
+        using (var icon = new Icon(stream, 32, 32))
             idleIcon = (Icon)icon.Clone();
         busyIcon = BadgedIcon(idleIcon, Color.Gold);
         writingIcon = BadgedIcon(idleIcon, Color.DodgerBlue);

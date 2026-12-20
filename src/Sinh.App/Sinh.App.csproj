@@ -2,7 +2,7 @@
  <PropertyGroup>
   <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting>
-  <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/mirror.ico</ApplicationIcon>
+  <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/sithi.ico</ApplicationIcon>
   <AssemblyName>SITHI</AssemblyName><RootNamespace>Sinh.App</RootNamespace>
   <PublishSingleFile>true</PublishSingleFile><SelfContained>true</SelfContained>
   <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -11,7 +11,7 @@
  </PropertyGroup>
  <ItemGroup><ProjectReference Include="../Sinh.Core/Sinh.Core.csproj"/><ProjectReference Include="../Sinh.Settings/Sinh.Settings.csproj"/></ItemGroup>
  <ItemGroup><PackageReference Include="MaterialDesignThemes" Version="[5.4.0]"/></ItemGroup>
- <ItemGroup><Resource Include="Assets/mirror.ico"/></ItemGroup>
+ <ItemGroup><Resource Include="Assets/sithi.ico"/></ItemGroup>
  <ItemGroup>
   <Resource Include="Assets/Fonts/**/*.ttf"/><Resource Include="Assets/Fonts/**/LICENSE.txt"/>
   <Content Include="Assets/Fonts/**/LICENSE.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>

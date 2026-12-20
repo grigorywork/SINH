@@ -108,7 +108,8 @@ internal sealed class AppearanceService : IDisposable
         app.Resources["RowTitleFontSize"] = 18 * a.Scale;
         app.Resources["DialogTitleFontSize"] = 26 * a.Scale;
         app.Resources["DeveloperHeroFontSize"] = 28 * a.Scale;
-        if (applied == null) app.Resources["AppIcon"] = BitmapFrame.Create(AssetUris.For("Assets/mirror.ico"));
+        if (applied == null)
+            app.Resources["AppIcon"] = BitmapDecoder.Create(AssetUris.AppIcon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[^1];
         if (a.Glass && !conserve && !highContrast)
         {
             var tint = Tint(a, dark);

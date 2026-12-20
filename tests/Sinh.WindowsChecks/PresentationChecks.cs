@@ -90,15 +90,20 @@ internal static class PresentationChecks
         await store.UpdateAsync(s => s with { Appearance = original }); await Layout(window);
         Console.WriteLine("PASS Graphite and Warm Light themes, rounded list and selected row outline");
         var profiles = store.Current.Pairs;
+        var mark = (Image)window.FindName("BrandIcon");
+        var icon = window.Icon;
         await store.UpdateAsync(s => s with { CompactPairs = false }); await Layout(window);
         var detailed = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;
         Require(detailed > compact + 20 && ReferenceEquals(profiles, store.Current.Pairs) && ReferenceEquals(group, model.Pairs[0].FolderGroup) && group.Expanded, "Density did not shrink rows or changed profiles/expansion");
+        Require(ReferenceEquals(mark.Source, icon) && ReferenceEquals(window.Icon, icon), "The detailed view changed the SITHI icon");
         await store.UpdateAsync(s => s with { CompactPairs = true }); await Layout(window); Program.Capture(window, "folders-compact-expanded");
+        Require(ReferenceEquals(mark.Source, icon) && ReferenceEquals(window.Icon, icon), "The compact view changed the SITHI icon");
         Require(window.Title == "SITHI" && typeof(Sinh.App.App).Assembly.GetName().Name == "SITHI" &&
             Path.GetFileName(Sinh.App.App.DataDirectory) == "SINH" && NativeIdentity.AppId == "SINH.FolderSync.Desktop",
             "Product rename lost its display name or compatibility identity");
         model.Pairs[0].SetSizes(1024, 2048);
         await store.UpdateAsync(s => s with { MiniPairs = true }); await Layout(window);
+        Require(ReferenceEquals(mark.Source, icon) && ReferenceEquals(window.Icon, icon), "The mini view changed the SITHI icon");
         var mini = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]);
         var miniCheck = Program.Children<CheckBox>(mini).Single();
         Require(model.List.Mini && mini.ActualHeight < compact && miniCheck.ActualHeight >= 40 &&

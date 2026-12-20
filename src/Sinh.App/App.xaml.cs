@@ -58,7 +58,7 @@ public partial class App : System.Windows.Application
             var window = new MainWindow(model, power);
             MainWindow = window;
             deviceChanges = new DeviceChangeWindow(window.RequestDeviceProbe);
-            tray = new TrayService(Store);
+            tray = new TrayService(Store, window, model);
             configurationBackups = new ConfigurationBackups(Store, power);
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             var background = e.Args.Contains("--background") || (e.Args.Contains("--startup") && Store.Current.StartMinimized);

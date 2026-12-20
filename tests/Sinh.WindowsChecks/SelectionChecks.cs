@@ -44,8 +44,13 @@ internal static class SelectionChecks
         var resolved = WindowsVolumes.Resolve(profile, new Dictionary<Guid, string> { [drive] = root });
         Require(resolved?.Source == System.IO.Path.Combine(root, "Флешка") && resolved.Destination == profile.Destination, "USB source did not follow volume identity");
         Require(WindowsVolumes.Resolve(profile, new Dictionary<Guid, string>()) == null, "Disconnected USB source was treated as available");
-        var fromUsb = new DirectionWindow(UsbSide.Source) { Owner = owner }; fromUsb.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Require(((Panel)((ScrollViewer)fromUsb.Content).Content).Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Any(b => b.Content?.ToString()?.Contains("A → B") == true), "USB-source direction is missing"); fromUsb.Close();
+        var fromUsb = new DirectionWindow(resolved!.Source, resolved.Destination) { Owner = owner };
+        fromUsb.Show();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(Program.Children<TextBlock>(fromUsb).Any(text => text.Text == resolved.Source) &&
+            Program.Children<Button>(fromUsb).Any(button => Equals(button.Content, Localizer.T("Копировать из A · A → B"))),
+            "The direction dialog did not identify the remapped USB source");
+        fromUsb.Close();
         var sourceA = System.IO.Path.Combine(directory, "Исходная Я" + new string('x', 100));
         var sourceB = System.IO.Path.Combine(directory, "English 🌊");
         var target = System.IO.Path.Combine(directory, "Copies");

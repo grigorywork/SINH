@@ -10,10 +10,36 @@ internal static class SafeEject
 {
     internal sealed record Target(Guid Volume, string Drive);
 
+    internal static Guid? VolumeOf(FolderPair pair) => pair.UsbSide == UsbSide.Destination ? pair.UsbId : pair.SourceVolumeId;
+
+    internal static Target[] ConnectedTargets(IReadOnlyList<FolderPair> pairs)
+    {
+        var bound = pairs.Select(VolumeOf).OfType<Guid>().Distinct().ToArray();
+        if (bound.Length == 0) return [];
+        var drives = WindowsVolumes.Mounts();
+        var system = DiskAt(Path.GetPathRoot(Environment.SystemDirectory)!);
+        if (system == null) return [];
+        var targets = new List<Target>();
+        foreach (var id in bound)
+        {
+            if (drives.TryGetValue(id, out var drive) && DiskAt(drive) is { } disk && disk != system && FindUsbDevice(disk) != null)
+                targets.Add(new(id, drive));
+        }
+        return targets.OrderBy(target => target.Drive, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    internal static string[] DriveRoots(Target target)
+    {
+        var disk = DiskAt(target.Drive);
+        if (disk == null) return [target.Drive];
+        return WindowsVolumes.Mounts().Values.Where(drive => DiskAt(drive) == disk)
+            .Append(target.Drive).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     internal static Target Resolve(FolderPair pair)
     {
         var destination = pair.UsbSide == UsbSide.Destination;
-        var id = destination ? pair.UsbId : pair.SourceVolumeId;
+        var id = VolumeOf(pair);
         if (id == null) throw new IOException("Для безопасного извлечения нужен сохранённый ID носителя.");
         var path = WindowsVolumes.ResolveSide(pair, destination);
         var drive = path == null ? null : Path.GetPathRoot(path);

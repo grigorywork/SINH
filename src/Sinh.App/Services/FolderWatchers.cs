@@ -9,9 +9,6 @@ internal sealed class FolderWatchers(Action markDirty, Action markFailed) : IDis
     private readonly List<FileSystemWatcher> watchers = [];
     private string? watchKey;
 
-    internal bool UsesDrive(string drive) => watchers.Any(w =>
-        string.Equals(Path.GetPathRoot(w.Path), drive, StringComparison.OrdinalIgnoreCase));
-
     internal void Update(FolderPair pair, bool enabled, string dataDirectory)
     {
         var key = enabled ? pair.Source + "\n" + pair.Destination + "\n" + string.Join('\n', pair.Exclusions) + "\n|\n" + string.Join('\n', pair.IncludedExtensions) : null;

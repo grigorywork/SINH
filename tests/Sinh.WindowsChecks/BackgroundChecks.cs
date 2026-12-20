@@ -85,10 +85,112 @@ internal static class BackgroundChecks
         await VerifyUsbArrivalReadinessAsync(root);
         await VerifyIndependentRetriesAsync(root);
         await VerifyLockedAutomaticResultAsync(root);
+        await VerifyCalendarAsync(root);
+        await VerifyTrayEjectionGuardAsync(root);
         await VerifyOfficeEventsAsync(root);
         await VerifyConfigurationBackupsAsync(root);
         await VerifyUnchangedRunAsync(root, source, destination, saved);
         Console.WriteLine("PASS idle scheduler, USB reconnect, watcher debounce, exclusions, file types and control scan; unchanged run leaves state and journal alone");
+    }
+
+    private static async Task VerifyCalendarAsync(string root)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "calendar"));
+        using var store = new SettingsStore(Path.Combine(folder.FullName, "settings.json"));
+        var clock = new TestClock();
+        var utc = clock.GetUtcNow();
+        var zone = clock.LocalTimeZone;
+        var local = TimeZoneInfo.ConvertTime(utc, zone).DateTime.AddMinutes(10);
+        var calendar = CalendarSyncSchedule.Create(CalendarFrequency.Daily, TimeOnly.FromDateTime(local), local.DayOfWeek, utc, zone);
+        var pair = new FolderPair
+        {
+            Source = folder.CreateSubdirectory("A").FullName, Destination = folder.CreateSubdirectory("B").FullName,
+            Calendar = calendar, ApprovedRoots = "approved"
+        };
+        await store.UpdateAsync(settings => settings with { Pairs = [pair] });
+        int calls = 0;
+        using var scheduler = new BackgroundScheduler(store, _ =>
+        {
+            calls++;
+            return Task.FromResult(SyncRunResult.Completed);
+        }, () => false, clock, folder.FullName);
+        var slot = calendar.NextSlot(utc, zone, null);
+        var until = slot.At - utc;
+        Require(clock.FireTimers(until - TimeSpan.FromSeconds(1)) == 1 && calls == 0,
+            "A calendar-only pair woke repeatedly or ran before its local time");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await scheduler.PollAsync();
+        Require(calls == 1 && store.Current.Pairs.Single().LastCalendarDay == slot.Day,
+            "Scheduled comparison did not record its date even when the comparison had no files");
+        clock.StepUtc(TimeSpan.FromMinutes(-5));
+        await scheduler.PollAsync();
+        clock.StepUtc(TimeSpan.FromMinutes(5));
+        await scheduler.PollAsync();
+        Require(calls == 1, "A backward clock change repeated a handled calendar slot");
+
+        var earlierClock = new TestClock();
+        earlierClock.StepUtc(TimeSpan.FromDays(-120));
+        using var earlierScheduler = new BackgroundScheduler(store, _ =>
+        {
+            calls++;
+            return Task.FromResult(SyncRunResult.Completed);
+        }, () => false, earlierClock, folder.FullName);
+        Require(earlierClock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 1 &&
+            earlierClock.Timer.DueAt - earlierClock.GetTimestamp() <= TimeSpan.FromDays(30).Ticks,
+            "A large clock correction exceeded the system timer range or replayed a handled calendar slot");
+        Console.WriteLine("PASS calendar-only scheduling records one outcome per date and bounds the timer after a large clock correction");
+    }
+
+    private static async Task VerifyTrayEjectionGuardAsync(string root)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "tray-eject"));
+        var pair = new FolderPair
+        {
+            Source = folder.CreateSubdirectory("A").FullName, Destination = folder.CreateSubdirectory("B").FullName,
+            WatchChanges = true, ApprovedRoots = "approved"
+        };
+        using var store = new SettingsStore(Path.Combine(folder.FullName, "settings.json"));
+        await store.UpdateAsync(settings => settings with { Pairs = [pair] });
+        using var model = new MainViewModel(store);
+        model.Busy = true;
+        model.TrackTransfer([new(OperationKind.CreateDirectory, pair.Destination, "dir", null, null),
+            new(OperationKind.CopyFile, pair.Destination, "a.txt", null, null),
+            new(OperationKind.CopyFile, pair.Destination, "b.txt", null, null)]);
+        model.ReportProgress(new("Применение", "a.txt", 2, 3));
+        Require(model.PendingFiles == 1 && model.WritingFiles && !model.CanEditPairOptions &&
+            TrayService.ActivityText(model).Contains("1", StringComparison.Ordinal), "Tray did not distinguish file writes and block removal");
+        model.TrackTransfer([]);
+        model.Busy = false;
+        var calls = 0;
+        using var scheduler = new BackgroundScheduler(store, _ =>
+        {
+            calls++;
+            return Task.FromResult(SyncRunResult.Completed);
+        }, () => model.Busy || model.DialogOpen, new TestClock(), folder.FullName);
+        await model.RunPairOptionAsync(async () =>
+        {
+            Require(!model.CanEditPairOptions, "USB removal did not block a second command");
+            var confirmed = await scheduler.EjectWithWatchersReleasedAsync([Path.GetPathRoot(pair.Destination)!], async () =>
+            {
+                await scheduler.PollAsync();
+                return false;
+            });
+            Require(!confirmed && calls == 0, "A new automatic operation started during the Windows removal request");
+        });
+        await scheduler.PollAsync();
+        Require(calls == 1 && model.CanEditPairOptions, "Automatic runs did not resume after an unconfirmed eject");
+
+        await store.UpdateAsync(settings => settings with { Pairs = [pair with { WatchChanges = false, AutoOnConnect = true }] });
+        await scheduler.PollAsync();
+        var drive = Path.GetPathRoot(pair.Destination)!;
+        await scheduler.EjectWithWatchersReleasedAsync([drive], () => Task.FromResult(false));
+        await scheduler.PollAsync();
+        Require(calls == 1, "An unconfirmed eject was incorrectly treated as a reconnection");
+        // The temporary folders stay visible to simulate a return at the same letter before the next probe.
+        await scheduler.EjectWithWatchersReleasedAsync([drive], () => Task.FromResult(true));
+        await scheduler.PollAsync();
+        Require(calls == 2, "A confirmed eject hid a same-letter reconnection for a pair without watchers");
+        Console.WriteLine("PASS tray queue counts files, blocks starts during eject, and detects a same-letter return after confirmation");
     }
 
     private static async Task VerifyWakeupsAsync(SettingsStore store, FolderPair pair, string data)

@@ -75,7 +75,10 @@ internal sealed class SyncCoordinator : IDisposable
             if (automatic && resolved.ApprovedRoots != fingerprint) { pair.Status = "Нужен ручной запуск после изменения настроек"; return SyncRunResult.Skipped; }
             await Task.Run(() => new SyncExecutor(stateStore).RecoverAsync(contextAvailable: j => WindowsVolumes.CanRecover(j, model.Store.Current.Pairs)));
             model.ReportProgress(new("Сравнение…", ""));
-            var progress = new Progress<SyncProgress>(model.ReportProgress);
+            var progress = new Progress<SyncProgress>(value =>
+            {
+                if (ReferenceEquals(cancellation, cts)) model.ReportProgress(value);
+            });
             var baseline = await Task.Run(() => stateStore.LoadAsync(request.PairId, cts.Token));
             // Older versions saved a reverse baseline briefly before putting it back in the approved direction.
             if (baseline != null && baseline.Fingerprint != fingerprint && resolved.ApprovedRoots == fingerprint &&
@@ -100,11 +103,11 @@ internal sealed class SyncCoordinator : IDisposable
                 return SyncRunResult.Completed;
             }
             var reversed = false;
-            if (plan.DestinationChanged && request.Mode != SyncMode.TwoWay)
+            if (PlanReviewPolicy.RequiresDirection(plan))
             {
                 ((App)System.Windows.Application.Current).ShowMain();
                 ((App)System.Windows.Application.Current).Notify("Изменения в копии", pair.Name, "conflict");
-                var direction = new DirectionWindow(resolved.UsbSide) { Owner = System.Windows.Application.Current.MainWindow };
+                var direction = new DirectionWindow(resolved.Source, resolved.Destination);
                 if (CancelableDialog.Show(direction, System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
                 if (direction.UseDestination)
                 {
@@ -113,8 +116,7 @@ internal sealed class SyncCoordinator : IDisposable
                     plan = await Task.Run(() => new ComparisonService().CompareAsync(reverse, progress: progress, cancellationToken: cts.Token));
                 }
             }
-            var review = PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync);
-            if (plan.Operations.Count > 0 && review)
+            if (plan.Operations.Count > 0 && PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync))
             {
                 ((App)System.Windows.Application.Current).ShowMain();
                 var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
@@ -134,7 +136,9 @@ internal sealed class SyncCoordinator : IDisposable
                 HistoryRetentionDays = settings.HistoryRetentionDays,
                 HistoryCapacityProgress = new Progress<HistoryCapacity>(ReportHistoryCapacity)
             };
+            model.TrackTransfer(plan.Operations);
             var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, options, progress, cts.Token));
+            model.TrackTransfer([]);
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = fingerprint } : p).ToArray() });
             try
             {
@@ -169,7 +173,11 @@ internal sealed class SyncCoordinator : IDisposable
             model.SetError(ex, details);
             ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.Error(ex), "error");
         }
-        finally { cancellation = null; model.ActivePairId = null; model.Busy = false; completion.TrySetResult(); }
+        finally
+        {
+            if (model.WritingFiles) model.TrackTransfer([]);
+            cancellation = null; model.ActivePairId = null; model.Busy = false; completion.TrySetResult();
+        }
         return SyncRunResult.Failed;
     }
     public void Dispose()

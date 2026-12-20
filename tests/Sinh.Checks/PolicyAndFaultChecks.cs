@@ -28,6 +28,30 @@ internal static class PolicyAndFaultChecks
             require(PlanReviewPolicy.IsMassDeletion(plan) && PlanReviewPolicy.RequiresReview(plan, true, plan.Fingerprint), "Mass deletion auto-applied");
             require(!PlanReviewPolicy.RequiresReview(plan, false, plan.Fingerprint), "Manual mirror ignored the disabled preview setting");
         });
+        await check("USB direction is shown for a different destination edit, not identical trees", async () =>
+        {
+            var (a, b, _) = Setup();
+            var from = Path.Combine(a, "file");
+            var to = Path.Combine(b, "file");
+            await File.WriteAllTextAsync(from, "old");
+            await File.WriteAllTextAsync(to, "old");
+            var request = new SyncRequest(Guid.NewGuid(), a, b, Exclusions: ["*.tmp"]);
+            var compare = new ComparisonService();
+            var initial = await compare.CompareAsync(request);
+            var baseline = new ConfirmedState(initial.Fingerprint, initial.Source, initial.Destination, DateTimeOffset.UtcNow);
+            await File.WriteAllTextAsync(from, "same update");
+            await File.WriteAllTextAsync(to, "same update");
+            var identical = await compare.CompareAsync(request, baseline);
+            require(identical.DestinationChanged && identical.Operations.Count == 0 && !PlanReviewPolicy.RequiresDirection(identical),
+                "Identical trees asked which copy to use");
+            await File.WriteAllTextAsync(Path.Combine(b, "excluded.tmp"), "leave on destination");
+            var excluded = await compare.CompareAsync(request, baseline);
+            require(excluded.DestinationChanged && excluded.Operations.Count == 0 && !PlanReviewPolicy.RequiresDirection(excluded),
+                "An excluded file showed a direction prompt for otherwise identical copies");
+            await File.WriteAllTextAsync(to, "USB update");
+            var different = await compare.CompareAsync(request, baseline);
+            require(PlanReviewPolicy.RequiresDirection(different), "Destination edit lost its direction prompt");
+        });
         await check("forged copy cannot read outside configured snapshots", async () =>
         {
             var (a, b, data) = Setup(); var outside = Path.Combine(Path.GetDirectoryName(a)!, "outside.txt"); await File.WriteAllTextAsync(outside, "outside configured roots");

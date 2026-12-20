@@ -43,6 +43,8 @@ public static class ConfigurationTransfer
                 AutoOnConnect = false,
                 WatchChanges = false,
                 IntervalMinutes = 0,
+                Calendar = null,
+                LastCalendarDay = null,
                 AllowDeletes = false,
                 SourceVolumeId = null,
                 SourceRelativePath = null,

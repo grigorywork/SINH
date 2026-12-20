@@ -46,14 +46,22 @@ public partial class MainWindow
             if (mirror == null) model.SetStatus("Запуска зеркала для восстановления пока нет.");
             else model.OpenMirrorHistory(row, mirror);
         }, () => model.CanEditPairOptions);
-        Add("Безопасно извлечь USB", PackIconKind.Eject, () => model.RunPairOptionAsync(async () =>
-        {
-            var target = await Task.Run(() => SafeEject.Resolve(row.Pair));
-            await scheduler.ReleaseDriveWatchersAsync(target.Drive);
-            var ejected = await Task.Run(() => SafeEject.EjectAsync(target));
-            model.SetStatus(ejected ? "Носитель можно безопасно извлечь." : "Windows приняла запрос. Дождитесь подтверждения извлечения.");
-        }), () => model.CanEditPairOptions && (row.Pair.UsbSide == UsbSide.Destination ? row.Pair.UsbId : row.Pair.SourceVolumeId) != null);
+        Add("Безопасно извлечь USB", PackIconKind.Eject, () => EjectUsbAsync(() => SafeEject.Resolve(row.Pair)),
+            () => model.CanEditPairOptions && SafeEject.VolumeOf(row.Pair) != null);
+    }
 
+    internal Task EjectUsbAsync(Func<SafeEject.Target> resolve, Action<string>? notify = null)
+    {
+        var model = (MainViewModel)DataContext;
+        return model.RunPairOptionAsync(async () =>
+        {
+            var target = await Task.Run(resolve);
+            var drives = await Task.Run(() => SafeEject.DriveRoots(target));
+            var ejected = await scheduler.EjectWithWatchersReleasedAsync(drives, () => Task.Run(() => SafeEject.EjectAsync(target)));
+            var message = ejected ? "Носитель можно безопасно извлечь." : "Windows приняла запрос. Дождитесь подтверждения извлечения.";
+            model.SetStatus(message);
+            notify?.Invoke(Localizer.T(message));
+        });
     }
 
     internal static string FormatTransfer(string name, TransferReport report)

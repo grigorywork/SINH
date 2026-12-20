@@ -85,6 +85,41 @@ internal static class ManualPlanChecks
         }
         finally { timer.Stop(); }
         Console.WriteLine("PASS manual updates and mirror without confirmation, explicit compare, opt-in confirmation and accessible plan icon");
+
+        await store.UpdateAsync(s => s with { ShowPlanBeforeSync = false });
+        var sourceFile = Path.Combine(updates.Source, "report.txt");
+        var destinationFile = Path.Combine(updates.Destination, "report.txt");
+        var directionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+        var takeDestination = true;
+        var directionDialogs = 0;
+        var showedPaths = true;
+        directionTimer.Tick += (_, _) =>
+        {
+            var dialog = Application.Current.Windows.OfType<DirectionWindow>().FirstOrDefault(w => w.IsVisible && w.IsLoaded);
+            if (dialog == null) return;
+            directionDialogs++;
+            var labels = Program.Children<TextBlock>(dialog).Select(label => label.Text).ToArray();
+            showedPaths &= labels.Contains(updates.Source) && labels.Contains(updates.Destination) &&
+                labels.Contains(Localizer.T("Изменилась папка B"));
+            var caption = Localizer.T(takeDestination ? "Копировать из B · B → A" : "Копировать из A · A → B");
+            var choice = Program.Children<Button>(dialog).SingleOrDefault(button => Equals(button.Content, caption));
+            if (choice == null) dialog.DialogResult = false;
+            else choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        directionTimer.Start();
+        try
+        {
+            await File.WriteAllTextAsync(destinationFile, "saved on B");
+            Require(await model.RunPair!(model.Pairs[0], true) && await File.ReadAllTextAsync(sourceFile) == "saved on B",
+                "Choosing B did not copy the changed destination file back to A");
+            takeDestination = false;
+            await File.WriteAllTextAsync(destinationFile, "different save on B");
+            Require(await model.RunPair!(model.Pairs[0], true) && await File.ReadAllTextAsync(destinationFile) == "saved on B",
+                "Choosing A did not overwrite B with the approved source file");
+            Require(directionDialogs == 2 && showedPaths, "Direction prompts did not identify both actual folders and the changed side");
+        }
+        finally { directionTimer.Stop(); }
+        Console.WriteLine("PASS destination-change dialog shows both local paths and both directions copy the chosen version");
     }
 
     private static void Require(bool condition, string message)

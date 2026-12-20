@@ -127,7 +127,18 @@ internal static class BackgroundChecks
         clock.StepUtc(TimeSpan.FromMinutes(5));
         await scheduler.PollAsync();
         Require(calls == 1, "A backward clock change repeated a handled calendar slot");
-        Console.WriteLine("PASS calendar-only scheduling wakes at the selected local time and records one outcome per date");
+
+        var earlierClock = new TestClock();
+        earlierClock.StepUtc(TimeSpan.FromDays(-120));
+        using var earlierScheduler = new BackgroundScheduler(store, _ =>
+        {
+            calls++;
+            return Task.FromResult(SyncRunResult.Completed);
+        }, () => false, earlierClock, folder.FullName);
+        Require(earlierClock.FireTimers(TimeSpan.FromSeconds(1)) == 1 && calls == 1 &&
+            earlierClock.Timer.DueAt - earlierClock.GetTimestamp() <= TimeSpan.FromDays(30).Ticks,
+            "A large clock correction exceeded the system timer range or replayed a handled calendar slot");
+        Console.WriteLine("PASS calendar-only scheduling records one outcome per date and bounds the timer after a large clock correction");
     }
 
     private static async Task VerifyTrayEjectionGuardAsync(string root)
@@ -168,7 +179,18 @@ internal static class BackgroundChecks
         });
         await scheduler.PollAsync();
         Require(calls == 1 && model.CanEditPairOptions, "Automatic runs did not resume after an unconfirmed eject");
-        Console.WriteLine("PASS tray queue counts files and keeps the background scheduler idle throughout the eject request");
+
+        await store.UpdateAsync(settings => settings with { Pairs = [pair with { WatchChanges = false, AutoOnConnect = true }] });
+        await scheduler.PollAsync();
+        var drive = Path.GetPathRoot(pair.Destination)!;
+        await scheduler.EjectWithWatchersReleasedAsync([drive], () => Task.FromResult(false));
+        await scheduler.PollAsync();
+        Require(calls == 1, "An unconfirmed eject was incorrectly treated as a reconnection");
+        // The temporary folders stay visible to simulate a return at the same letter before the next probe.
+        await scheduler.EjectWithWatchersReleasedAsync([drive], () => Task.FromResult(true));
+        await scheduler.PollAsync();
+        Require(calls == 2, "A confirmed eject hid a same-letter reconnection for a pair without watchers");
+        Console.WriteLine("PASS tray queue counts files, blocks starts during eject, and detects a same-letter return after confirmation");
     }
 
     private static async Task VerifyWakeupsAsync(SettingsStore store, FolderPair pair, string data)

@@ -18,6 +18,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private static readonly TimeSpan BusyDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan InitialRetryDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MaximumTimerDelay = TimeSpan.FromDays(30);
 
     private sealed class Schedule : IDisposable
     {
@@ -180,6 +181,8 @@ internal sealed class BackgroundScheduler : IDisposable
             if (disposed) return;
             var now = clock.GetTimestamp();
             if (due < SignalDelay) due = SignalDelay;
+            // A wall-clock correction can leave a calendar deadline outside the native timer range.
+            if (due > MaximumTimerDelay) due = MaximumTimerDelay;
             if (!replace && armedFor != Timeout.InfiniteTimeSpan && armedFor - clock.GetElapsedTime(armedAt, now) <= due) return;
             timer.Change(due, Timeout.InfiniteTimeSpan);
             armedAt = now;
@@ -421,13 +424,22 @@ internal sealed class BackgroundScheduler : IDisposable
         try
         {
             if (disposed) throw new IOException("Дождитесь завершения проверки носителей и повторите извлечение.");
-            foreach (var schedule in schedules.Values)
+            var affected = schedules.Values.Where(schedule => schedule.Resolved is { } pair &&
+                (drives.Contains(Path.GetPathRoot(pair.Source), StringComparer.OrdinalIgnoreCase) ||
+                 drives.Contains(Path.GetPathRoot(pair.Destination), StringComparer.OrdinalIgnoreCase))).ToArray();
+            foreach (var schedule in affected)
             {
-                if (!drives.Any(schedule.Watchers.UsesDrive)) continue;
                 schedule.Dispose();
                 schedule.NextProbe = TimeSpan.Zero;
             }
-            return await eject().ConfigureAwait(false);
+            var confirmed = await eject().ConfigureAwait(false);
+            if (confirmed)
+                foreach (var schedule in affected)
+                {
+                    schedule.Resolved = null;
+                    schedule.ConnectionPending = false;
+                }
+            return confirmed;
         }
         finally
         {

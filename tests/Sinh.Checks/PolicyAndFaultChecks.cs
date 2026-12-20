@@ -35,7 +35,7 @@ internal static class PolicyAndFaultChecks
             var to = Path.Combine(b, "file");
             await File.WriteAllTextAsync(from, "old");
             await File.WriteAllTextAsync(to, "old");
-            var request = new SyncRequest(Guid.NewGuid(), a, b);
+            var request = new SyncRequest(Guid.NewGuid(), a, b, Exclusions: ["*.tmp"]);
             var compare = new ComparisonService();
             var initial = await compare.CompareAsync(request);
             var baseline = new ConfirmedState(initial.Fingerprint, initial.Source, initial.Destination, DateTimeOffset.UtcNow);
@@ -44,6 +44,10 @@ internal static class PolicyAndFaultChecks
             var identical = await compare.CompareAsync(request, baseline);
             require(identical.DestinationChanged && identical.Operations.Count == 0 && !PlanReviewPolicy.RequiresDirection(identical),
                 "Identical trees asked which copy to use");
+            await File.WriteAllTextAsync(Path.Combine(b, "excluded.tmp"), "leave on destination");
+            var excluded = await compare.CompareAsync(request, baseline);
+            require(excluded.DestinationChanged && excluded.Operations.Count == 0 && !PlanReviewPolicy.RequiresDirection(excluded),
+                "An excluded file showed a direction prompt for otherwise identical copies");
             await File.WriteAllTextAsync(to, "USB update");
             var different = await compare.CompareAsync(request, baseline);
             require(PlanReviewPolicy.RequiresDirection(different), "Destination edit lost its direction prompt");

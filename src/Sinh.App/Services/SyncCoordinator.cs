@@ -107,7 +107,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 ((App)System.Windows.Application.Current).ShowMain();
                 ((App)System.Windows.Application.Current).Notify("Изменения в копии", pair.Name, "conflict");
-                var direction = new DirectionWindow(resolved.UsbSide, resolved.Destination) { Owner = System.Windows.Application.Current.MainWindow };
+                var direction = new DirectionWindow(resolved.Source, resolved.Destination);
                 if (CancelableDialog.Show(direction, System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
                 if (direction.UseDestination)
                 {
@@ -116,8 +116,7 @@ internal sealed class SyncCoordinator : IDisposable
                     plan = await Task.Run(() => new ComparisonService().CompareAsync(reverse, progress: progress, cancellationToken: cts.Token));
                 }
             }
-            var review = PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync);
-            if (plan.Operations.Count > 0 && review)
+            if (plan.Operations.Count > 0 && PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync))
             {
                 ((App)System.Windows.Application.Current).ShowMain();
                 var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);

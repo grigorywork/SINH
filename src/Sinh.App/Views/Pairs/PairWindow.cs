@@ -40,13 +40,15 @@ public sealed class PairWindow : Window
         }
         var name = Field("Название", pair.Name);
         var direction = new WrapPanel(); panel.Children.Add(direction);
-        var pc = new RadioButton { Content = "ПК → USB", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Destination, Margin = new Thickness(0, 12, 20, 8), MinHeight = 40 };
-        var usb = new RadioButton { Content = "USB → ПК", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Source, MinHeight = 40 };
+        var pc = new RadioButton { Content = "USB в назначении", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Destination, Margin = new Thickness(0, 12, 20, 8), MinHeight = 40 };
+        var usb = new RadioButton { Content = "USB в источнике", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Source, MinHeight = 40 };
+        direction.ToolTip = "Укажите, где находится USB. Чтобы изменить направление копирования, поменяйте папки местами.";
         direction.Children.Add(pc); direction.Children.Add(usb);
         var sources = new FolderSources(pair.Source, original == null); panel.Children.Add(sources);
         panel.Children.Add(new TextBlock { Text = "↓  Назначение", Margin = new Thickness(0, 8, 0, 5) });
         var destination = new DockPanel();
         var target = new TextBox { Text = pair.Destination };
+        target.SetBinding(ToolTipProperty, new System.Windows.Data.Binding(nameof(TextBox.Text)) { Source = target });
         System.Windows.Automation.AutomationProperties.SetName(target, "Назначение");
         var pickB = new Button { Content = ActionContent.Icon(PackIconKind.FolderOpenOutline), ToolTip = "Выбрать назначение…", Margin = new Thickness(8, 0, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetName(pickB, "Выбрать назначение…");

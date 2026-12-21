@@ -1,4 +1,8 @@
 {
+  "USB в источнике": "Source on USB",
+  "USB в назначении": "Destination on USB",
+  "Укажите, где находится USB. Чтобы изменить направление копирования, поменяйте папки местами.": "Select which folder is on USB. To reverse copying, swap the folders.",
+  "Экономия энергии · анимации отключены": "Power saving · animations off",
   "Свяжите две папки": "Connect two folders",
   "Выберите папки на компьютере и флешке. Первую синхронизацию запустите вручную.": "Choose folders on your computer and USB drive. Start the first sync manually.",
   "Можно добавить сразу несколько папок.": "You can add several folders at once.",

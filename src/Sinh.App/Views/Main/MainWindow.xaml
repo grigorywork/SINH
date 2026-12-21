@@ -12,6 +12,39 @@
         <Setter Property="Height" Value="22"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
       </Style>
+      <DataTemplate x:Key="BatchResultTemplate">
+        <StackPanel>
+          <md:PackIcon Kind="CheckCircleOutline" Width="64" Height="64" Foreground="{DynamicResource SuccessInk}" HorizontalAlignment="Center"/>
+          <TextBlock Text="{local:Tr 'Всё синхронизировано'}" FontSize="{DynamicResource DialogTitleFontSize}" FontWeight="SemiBold" TextAlignment="Center" Margin="0,10,0,0"/>
+          <TextBlock Text="{Binding ResultCaption}" TextAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,8,0,20"/>
+          <UniformGrid Rows="1" HorizontalAlignment="Center">
+            <StackPanel Margin="16,0">
+              <TextBlock Text="{Binding AddedFiles}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+              <TextBlock Text="{local:Tr 'Добавлено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+            </StackPanel>
+            <StackPanel Margin="16,0">
+              <TextBlock Text="{Binding UpdatedFiles}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+              <TextBlock Text="{local:Tr 'Обновлено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+            </StackPanel>
+            <StackPanel Margin="16,0">
+              <TextBlock Text="{Binding DeletedItems}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+              <TextBlock Text="{local:Tr 'Удалено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+            </StackPanel>
+          </UniformGrid>
+          <WrapPanel HorizontalAlignment="Center" Margin="0,20,0,0">
+            <Button Click="BackToPairs" Content="{local:Tr 'К списку пар'}"/>
+            <Button Click="ShowEjectMenu" IsEnabled="{Binding CanEject}" Style="{StaticResource PrimaryAction}" AutomationProperties.Name="{local:Tr 'Безопасно извлечь USB'}">
+              <StackPanel Orientation="Horizontal">
+                <md:PackIcon Kind="Eject" Style="{StaticResource ActionGlyph}"/>
+                <TextBlock Text="{local:Tr 'Извлечь USB'}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              </StackPanel>
+            </Button>
+            <Button Click="ShowTransferMenu" Style="{StaticResource IconAction}" AutomationProperties.Name="{local:Tr 'Действия передачи'}">
+              <md:PackIcon Kind="DotsHorizontal" Style="{StaticResource ActionGlyph}"/>
+            </Button>
+          </WrapPanel>
+        </StackPanel>
+      </DataTemplate>
     </ResourceDictionary>
   </Window.Resources>
   <ScrollViewer x:Name="LayoutViewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -79,37 +112,18 @@
         </Button>
         <TextBlock Text="{local:Tr 'Можно добавить сразу несколько папок.'}" TextAlignment="Center" Margin="0,16,0,0" Foreground="{DynamicResource Muted}"/>
       </StackPanel>
-      <StackPanel x:Name="ResultPanel" Grid.Row="2" Visibility="{Binding HasResult, Converter={StaticResource BoolVisibility}}" VerticalAlignment="Center" Margin="0,16">
-        <md:PackIcon Kind="CheckCircleOutline" Width="64" Height="64" Foreground="{DynamicResource SuccessInk}" HorizontalAlignment="Center"/>
-        <TextBlock Text="{local:Tr 'Всё синхронизировано'}" FontSize="{DynamicResource DialogTitleFontSize}" FontWeight="SemiBold" TextAlignment="Center" Margin="0,10,0,0"/>
-        <TextBlock Text="{Binding ResultCaption}" TextAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,8,0,20"/>
-        <UniformGrid Rows="1" HorizontalAlignment="Center">
-          <StackPanel Margin="16,0">
-            <TextBlock Text="{Binding AddedFiles}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
-            <TextBlock Text="{local:Tr 'Добавлено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
-          </StackPanel>
-          <StackPanel Margin="16,0">
-            <TextBlock Text="{Binding UpdatedFiles}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
-            <TextBlock Text="{local:Tr 'Обновлено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
-          </StackPanel>
-          <StackPanel Margin="16,0">
-            <TextBlock Text="{Binding DeletedItems}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
-            <TextBlock Text="{local:Tr 'Удалено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
-          </StackPanel>
-        </UniformGrid>
-        <WrapPanel HorizontalAlignment="Center" Margin="0,20,0,0">
-          <Button Click="BackToPairs" Content="{local:Tr 'К списку пар'}"/>
-          <Button Click="ShowEjectMenu" IsEnabled="{Binding CanEject}" Style="{StaticResource PrimaryAction}" AutomationProperties.Name="{local:Tr 'Безопасно извлечь USB'}">
-            <StackPanel Orientation="Horizontal">
-              <md:PackIcon Kind="Eject" Style="{StaticResource ActionGlyph}"/>
-              <TextBlock Text="{local:Tr 'Извлечь USB'}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-            </StackPanel>
-          </Button>
-          <Button Click="ShowTransferMenu" Style="{StaticResource IconAction}" AutomationProperties.Name="{local:Tr 'Действия передачи'}">
-            <md:PackIcon Kind="DotsHorizontal" Style="{StaticResource ActionGlyph}"/>
-          </Button>
-        </WrapPanel>
-      </StackPanel>
+      <ContentControl x:Name="ResultPanel" Grid.Row="2" Visibility="{Binding HasResult, Converter={StaticResource BoolVisibility}}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" Margin="0,16">
+        <ContentControl.Style>
+          <Style TargetType="ContentControl">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasResult}" Value="True">
+                <Setter Property="Content" Value="{Binding}"/>
+                <Setter Property="ContentTemplate" Value="{StaticResource BatchResultTemplate}"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ContentControl.Style>
+      </ContentControl>
       <Border Grid.Row="2" Visibility="{Binding ShowList, Converter={StaticResource BoolVisibility}}" x:Name="PairsFrame" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="2" UseLayoutRounding="True">
       <ListBox ItemsSource="{Binding List.View}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{local:Tr 'Пары синхронизируемых папок'}" x:Name="PairsList" Height="320">
         <ListBox.Style>
@@ -211,6 +225,10 @@
       </WrapPanel>
       <DockPanel Grid.Row="5">
         <local:DeveloperSignature DockPanel.Dock="Right"/>
+        <md:PackIcon DockPanel.Dock="Right" Kind="BatteryOutline" Style="{StaticResource ActionGlyph}"
+                     Visibility="{Binding SavingEnergy, Converter={StaticResource BoolVisibility}}"
+                     ToolTip="{local:Tr 'Экономия энергии · анимации отключены'}"
+                     AutomationProperties.Name="{local:Tr 'Экономия энергии · анимации отключены'}"/>
         <Button DockPanel.Dock="Right" Style="{StaticResource IconAction}" Command="{Binding CopyError}" AutomationProperties.Name="{local:Tr 'Копировать ошибку'}" Visibility="{Binding HasError, Converter={StaticResource BoolVisibility}}">
           <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="ContentCopy"/>
         </Button>

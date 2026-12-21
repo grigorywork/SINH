@@ -193,9 +193,9 @@ internal static class PresentationChecks
                     await Task.Delay(20, loaded.Token);
             var panel = (StackPanel)section.Content;
             var picker = panel.Children.OfType<ComboBox>().Single();
-            var actions = panel.Children.OfType<WrapPanel>().Single();
-            if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));
+            var actions = panel.Children.OfType<PairActionsPanel>().Single();
             await Layout(settings);
+            Require(panel.ActualWidth > 0 && panel.IsArrangeValid, "Narrow settings panel is still collapsed after layout");
             var pickerBounds = picker.TransformToAncestor(panel).TransformBounds(new Rect(picker.RenderSize));
             var actionBounds = actions.Children.OfType<Button>().Select(actionButton =>
                 actionButton.TransformToAncestor(panel).TransformBounds(new Rect(actionButton.RenderSize))).ToArray();

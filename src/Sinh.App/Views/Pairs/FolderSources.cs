@@ -21,6 +21,7 @@ internal sealed class FolderSources : StackPanel
         this.multiple = multiple;
         Children.Add(new TextBlock { Text = "Источник", Margin = new Thickness(0, 10, 0, 5) });
         source = new TextBox { Text = initial };
+        source.SetBinding(ToolTipProperty, new System.Windows.Data.Binding(nameof(TextBox.Text)) { Source = source });
         System.Windows.Automation.AutomationProperties.SetName(source, "Источник");
         var row = new DockPanel();
         Children.Add(selection);
@@ -59,7 +60,7 @@ internal sealed class FolderSources : StackPanel
         source.Text = "";
         foreach (var path in paths)
         {
-            var check = new CheckBox { Content = path, Tag = path, IsChecked = !previous.TryGetValue(path, out var enabled) || enabled, MinHeight = 40 };
+            var check = new CheckBox { Content = path, ToolTip = path, Tag = path, IsChecked = !previous.TryGetValue(path, out var enabled) || enabled, MinHeight = 40 };
             choices.Add(check); selection.Children.Add(check);
         }
     }

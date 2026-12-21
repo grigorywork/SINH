@@ -29,9 +29,9 @@
         </DockPanel>
         <Grid Margin="0,3,0,0">
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding SourcePath}" ToolTip="{Binding SourcePath}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding SourceLabel}" ToolTip="{Binding SourcePath}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
           <TextBlock Grid.Column="1" Text="{Binding Arrow}" Foreground="{DynamicResource FocusOutline}" Margin="8,0" FontWeight="Bold"/>
-          <TextBlock Grid.Column="2" Text="{Binding DestinationPath}" ToolTip="{Binding DestinationPath}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Grid.Column="2" Text="{Binding DestinationLabel}" ToolTip="{Binding DestinationPath}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
         </Grid>
         <TextBlock Text="{Binding Sizes}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis">
           <TextBlock.Style>

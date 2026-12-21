@@ -28,6 +28,24 @@ internal static class ViewChecks
         await store.UpdateAsync(s => s with { Pairs = pairs, GroupPairs = false,
             Appearance = original with { Language = "ru", Scale = 1, Theme = Theme.Dark } });
         await Layout(owner);
+        Check(model.Status == Localizer.Format("GroupIncluded", 3, 3), "Stale first-run hint on a populated list");
+        using (var reopened = new MainViewModel(store))
+            Check(reopened.Status == model.Status, "Loaded profiles still show first-run guidance");
+        var first = model.Pairs[0];
+        var resets = 0;
+        void CountResets(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) resets++;
+        }
+        model.List.View.CollectionChanged += CountResets;
+        var success = DateTimeOffset.UtcNow;
+        await store.UpdateAsync(s => s with { Pairs = s.Pairs.Select((p, i) => i == 0 ? p with { LastSuccess = success } : p).ToArray() });
+        await Layout(owner);
+        model.List.View.CollectionChanged -= CountResets;
+        Check(resets == 0 && ReferenceEquals(first, model.Pairs[0]) && first.Pair.LastSuccess == success,
+            "Last success refreshed the entire list or lost the timestamp");
+        Check(first.SourceLabel != first.DestinationLabel && first.DestinationLabel.EndsWith(@"USB\Сметы") &&
+            first.Details.Contains(first.DestinationPath) && PairViewModel.CompactPath(@"E:\ПТО") == @"E:\ПТО", "Ambiguous long paths or missing original path");
         Program.Capture(owner, "pairs-ru");
         var editor = new PairWindow(null) { Owner = owner };
         editor.Show();
@@ -39,8 +57,9 @@ internal static class ViewChecks
         var swap = Program.Children<Button>(editor).Single(b => AutomationProperties.GetName(b) == "Поменять местами");
         swap.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(target.Text == pairs[0].Source && source.SinglePath == pairs[0].Destination &&
-            Program.Children<RadioButton>(editor).Single(b => Equals(b.Content, "USB → ПК")).IsChecked == true, "Swap lost source, destination or USB side");
+            Program.Children<RadioButton>(editor).Single(b => Equals(b.Content, "USB в источнике")).IsChecked == true, "Swap lost source, destination or USB side");
         swap.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(Equals(target.ToolTip, target.Text) && Program.Children<TextBox>(source).Any(t => Equals(t.ToolTip, source.SinglePath)), "Missing full path in editor tooltip");
         Program.Capture(editor, "editor-ru");
         source.AddPaths([pairs[1].Source]);
         Check(!swap.IsEnabled, "Multi-source destination could be swapped");
@@ -60,17 +79,22 @@ internal static class ViewChecks
             await Layout(settings);
             var section = Program.Children<Expander>(settings).Single(e => Equals(e.Header, "Пары папок"));
             section.IsExpanded = true;
-            await Task.Delay(400);
+            if (scale == 2.0) Thread.Sleep(365); // simulate a delayed first rendering pass
             await Layout(settings);
             var panel = (StackPanel)section.Content;
             var picker = panel.Children.OfType<ComboBox>().Single();
-            var actions = panel.Children.OfType<WrapPanel>().Single();
+            var actions = panel.Children.OfType<PairActionsPanel>().Single();
             Rect Bounds(FrameworkElement element) => element.TransformToAncestor(panel).TransformBounds(new Rect(element.RenderSize));
             var boxes = actions.Children.OfType<Button>().Select(Bounds).ToArray();
             Check(boxes.Length == 4 && boxes.All(b => b.Width >= 40 && b.Height >= 40 &&
                 b.Top - Bounds(picker).Bottom >= 7 && b.Right <= panel.ActualWidth + 1), "Action clipping at " + scale);
             for (var i = 0; i < boxes.Length; i++)
                 Check(!boxes.Skip(i + 1).Any(b => b.IntersectsWith(boxes[i])), "Overlap at " + scale);
+            var viewport = (ScrollViewer)settings.Content;
+            var visible = actions.TransformToAncestor(viewport).TransformBounds(new Rect(actions.RenderSize));
+            Check(visible.Top >= -1 && visible.Bottom <= viewport.ActualHeight + 1,
+                $"Actions are outside the viewport at {scale}: {visible}, {viewport.RenderSize}");
+            Check(boxes[2].Top == boxes[3].Top, "More button was orphaned");
             Program.Capture(settings, "pairs-layout-" + (int)(scale * 100));
             settings.Close();
         }
@@ -86,7 +110,10 @@ internal static class ViewChecks
             await Layout(owner);
             Check(((FrameworkElement)owner.FindName("ResultPanel")).IsVisible && model.AddedFiles == 12 && model.UpdatedFiles == 6, "Missing completion view");
             Program.Capture(owner, "batch-ru");
-            model.DismissResult();
+            var panel = (ContentControl)owner.FindName("ResultPanel");
+            Program.Children<Button>(panel).Single(b => Equals(b.Content, "К списку пар")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Layout(owner);
+            Check(!model.HasResult && panel.Content == null && model.ShowList, "Return did not release result content");
             model.RunPair = (_, _) => Task.FromResult(false);
             await model.RunSelectionAsync();
             Check(!model.HasResult && model.Receipts.Count == 0 && model.ShowList, "Failed selection displayed success");
@@ -94,6 +121,7 @@ internal static class ViewChecks
         finally { model.RunPair = run; }
         await store.UpdateAsync(s => s with { Pairs = [], GroupPairs = true, Appearance = original });
         await Layout(owner);
+        Check(model.Status == Localizer.T("Создайте пару папок. Новые пары запускаются вручную."), "Removing all pairs left stale guidance");
         Console.WriteLine("PASS first run, source swap, grouped safety, USB direction, 125/150/200 layout transforms and batch results");
     }
 }

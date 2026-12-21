@@ -33,7 +33,7 @@ public sealed partial class SettingsWindow
     private UIElement PairsPanel()
     {
         var panel = new StackPanel(); var picker = PairPicker(panel);
-        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var actions = new PairActionsPanel { Margin = new Thickness(0, 8, 0, 0) };
         panel.Children.Add(actions);
         var add = ActionContent.Button("Добавить", PackIconKind.FolderPlusOutline);
         var edit = ActionContent.Button("Изменить", PackIconKind.PencilOutline);

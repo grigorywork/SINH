@@ -30,13 +30,23 @@ public sealed partial class SettingsWindow : Window
         void Section(string title, Func<UIElement> build)
         {
             var expander = new Expander { Header = title };
+            expander.SetResourceReference(StyleProperty, "SettingsSection");
             expander.Expanded += (_, e) =>
             {
-                if (!ReferenceEquals(e.Source, expander) || expander.Content != null) return;
-                var content = build();
-                expander.Content = content;
-                Localizer.Attach(content);
-                WindowMotion.Reveal(content);
+                if (!ReferenceEquals(e.Source, expander)) return;
+                if (expander.Content == null)
+                {
+                    var content = build();
+                    expander.Content = content;
+                    Localizer.Attach(content);
+                    WindowMotion.Reveal(content);
+                }
+                if (title == "Пары папок")
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        if (expander.IsExpanded && expander.IsVisible && expander.Content is FrameworkElement panel)
+                            panel.BringIntoView();
+                    }, System.Windows.Threading.DispatcherPriority.Loaded);
             };
             stack.Children.Add(expander);
         }

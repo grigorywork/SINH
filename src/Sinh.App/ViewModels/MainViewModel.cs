@@ -42,12 +42,19 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool DialogOpen => Volatile.Read(ref dialogOpen);
     public Guid? ActivePairId { get; set; }
     public void RefreshCommands() { Add.Refresh(); Edit.Refresh(); Pause.Refresh(); Compare.Refresh(); Sync.Refresh(); Stop.Refresh(); History.Refresh(); Settings.Refresh(); Remove.Refresh(); Raise(nameof(CanEject)); ActivityChanged?.Invoke(); }
-    private string status = "Создайте пару папок. Новые пары запускаются вручную.";
+    private const string EmptyHint = "Создайте пару папок. Новые пары запускаются вручную.";
+    private string status = EmptyHint;
     private object?[] statusArgs = [];
     private Exception? error;
     public bool HasError => error != null;
     public string? ErrorDetails { get; private set; }
-    public string Status { get => error != null ? Localizer.Error(error) : Localizer.Format(status, statusArgs); set => SetStatus(value); }
+    public string Status
+    {
+        get => error != null ? Localizer.Error(error)
+            : status == EmptyHint && HasPairs ? Localizer.Format("GroupIncluded", SyncSelectionCount, Pairs.Count)
+            : Localizer.Format(status, statusArgs);
+        set => SetStatus(value);
+    }
     private void RefreshError() { Raise(nameof(HasError)); CopyError.Refresh(); Raise(nameof(Status)); }
     public void SetStatus(string key, params object?[] args)
     {
@@ -60,7 +67,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private Sinh.Core.SyncProgress progress = new("", "");
     public double ProgressValue => progress.Total > 0 ? Math.Clamp(progress.Completed * 100d / progress.Total, 0, 100) : 0;
     public bool ProgressIndeterminate => progress.Total <= 0 && WindowMotion.Enabled;
-    internal void RefreshMotion() => Raise(nameof(ProgressIndeterminate));
+    public bool SavingEnergy => WindowMotion.ConserveEnergy;
+    internal void RefreshMotion()
+    {
+        Raise(nameof(ProgressIndeterminate));
+        Raise(nameof(SavingEnergy));
+    }
     public string ProgressInfo => progress.Stage == "Применение" ? Localizer.Format("ProgressOperations", progress.Completed, progress.Total) : progress.Total > 0 ? Localizer.Format("ProgressBytes", progress.Completed / 1048576d, progress.Total / 1048576d) : Localizer.Format("ProgressScan", progress.Completed / 1048576d);
     public void ReportProgress(SyncProgress value)
     {
@@ -125,9 +137,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         List.Configure(s);
         var id = Selected?.Pair.Id;
-        // Appearance changes do not rebuild pairs or schedule scans.
-        if (Pairs.Select(p => p.Pair).SequenceEqual(s.Pairs))
+        // Sync receipts and calendar ticks change metadata, not membership or grouping.
+        if (HasSameProfiles(s.Pairs))
         {
+            for (var index = 0; index < Pairs.Count; index++)
+                Pairs[index].UpdateRunMetadata(s.Pairs[index]);
             if (List.Grouped && Selected?.FolderGroup is { IsGroup: true, Expanded: false }) Selected = null;
             return;
         }
@@ -145,6 +159,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
         }
         if (HasResult) DismissResult();
+        if (!HasError && !Busy && (status == EmptyHint || status == "Всё синхронизировано"))
+        {
+            status = EmptyHint;
+            Raise(nameof(Status));
+        }
         hasBoundVolumes = s.Pairs.Any(p => SafeEject.VolumeOf(p) != null);
         Raise(nameof(HasPairs));
         Raise(nameof(ShowList));
@@ -153,6 +172,20 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (List.Grouped && Selected?.FolderGroup is { IsGroup: true, Expanded: false }) Selected = null;
         Raise(nameof(SyncSelectionCount)); Raise(nameof(SyncCaption)); RefreshCommands();
     }
+    private bool HasSameProfiles(IReadOnlyList<FolderPair> next)
+    {
+        if (Pairs.Count != next.Count) return false;
+        for (var i = 0; i < next.Count; i++)
+        {
+            var previous = Pairs[i].Pair;
+            var current = next[i];
+            if (ReferenceEquals(previous, current)) continue;
+            if (previous with { LastSuccess = current.LastSuccess, LastCalendarDay = current.LastCalendarDay,
+                ApprovedRoots = current.ApprovedRoots } != current) return false;
+        }
+        return true;
+    }
+
     private bool? ShowModal(Window window)
     {
         dialogOpen = true; RefreshCommands();

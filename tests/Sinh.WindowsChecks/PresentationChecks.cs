@@ -194,17 +194,18 @@ internal static class PresentationChecks
             var panel = (StackPanel)section.Content;
             var picker = panel.Children.OfType<ComboBox>().Single();
             var actions = panel.Children.OfType<WrapPanel>().Single();
+            if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));
             await Layout(settings);
             var pickerBounds = picker.TransformToAncestor(panel).TransformBounds(new Rect(picker.RenderSize));
             var actionBounds = actions.Children.OfType<Button>().Select(actionButton =>
                 actionButton.TransformToAncestor(panel).TransformBounds(new Rect(actionButton.RenderSize))).ToArray();
+            Program.Capture(settings, "settings-pairs-narrow");
             Require(actionBounds.Length == 4 && actionBounds.All(bounds =>
                 bounds.Top - pickerBounds.Bottom >= 7.5 && bounds.Right <= panel.ActualWidth + 1),
-                "The dropdown and action buttons touch or overflow a narrow settings window");
+                $"The dropdown and actions touch or overflow. Panel width {panel.ActualWidth}, picker {pickerBounds}, buttons {string.Join(" | ", actionBounds)}");
             for (var i = 0; i < actionBounds.Length; i++)
                 for (var j = i + 1; j < actionBounds.Length; j++)
                     Require(!actionBounds[i].IntersectsWith(actionBounds[j]), "Pair action buttons overlap");
-            Program.Capture(settings, "settings-pairs-narrow");
             picker.SelectedIndex = 1;
             var selected = ((FolderPair)picker.SelectedItem).Id;
             var button = actions.Children.OfType<Button>()

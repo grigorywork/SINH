@@ -46,7 +46,13 @@ public sealed partial class SettingsWindow : Window
         Section("О программе", () =>
         {
             var about = new StackPanel();
-            var description = Text(""); description.SetBinding(TextBlock.TextProperty, Localizer.FormattedTranslation("About", App.DisplayVersion)); about.Children.Add(description);
+            var identity = new DockPanel();
+            var mark = new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0) };
+            mark.SetResourceReference(Image.SourceProperty, "AppIcon");
+            identity.Children.Add(mark);
+            var description = Text(""); description.SetBinding(TextBlock.TextProperty, Localizer.FormattedTranslation("About", App.DisplayVersion));
+            identity.Children.Add(description);
+            about.Children.Add(identity);
             about.Children.Add(new DeveloperSignature { HorizontalAlignment = HorizontalAlignment.Left });
             return about;
         });

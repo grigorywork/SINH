@@ -1,6 +1,6 @@
 # Источники ресурсов
 
-Голубой зеркальный значок SITHI собирается из `src/Sinh.App/Assets/mirror.ico`. ICO содержит варианты 16, 24, 32, 48, 64, 128 и 256 px, полученные конвертацией утверждённого PNG в Pillow.
+Угловатая фиолетово-голубая S основана на выбранном эскизе №10. Векторный мастер хранится в `design/sithi-icon.svg`. Из него подготовлены прозрачные PNG размером 16, 24, 32, 48, 64, 128 и 256 px внутри общего ресурса `src/Sinh.App/Assets/sithi.ico`.
 
 MaterialDesignInXamlToolkit: https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit, MIT. Версия NuGet 5.4.0. Лицензии зависимостей включаются в portable-пакет.
 

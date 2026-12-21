@@ -1,9 +1,7 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using Sinh.Core;
-using PackIcon = MaterialDesignThemes.Wpf.PackIcon;
 using PackIconKind = MaterialDesignThemes.Wpf.PackIconKind;
 
 namespace Sinh.App;
@@ -27,13 +25,23 @@ public sealed class PlanWindow : Window
         var requiresExplicitApply = canApply && deletions > 0;
         var summary = new StackPanel();
         if (requiresExplicitApply)
-            summary.Children.Add(new TextBlock
+        {
+            var warning = new DockPanel();
+            var icon = ActionContent.Icon(PackIconKind.AlertOutline, 28);
+            icon.SetResourceReference(ForegroundProperty, "WarningInk");
+            icon.Margin = new Thickness(0, 0, 12, 8);
+            warning.Children.Add(icon);
+            var label = new TextBlock
             {
                 Text = Localizer.Format("ConfirmPlanDeletions", deletions),
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 8)
-            });
+            };
+            label.SetResourceReference(FontSizeProperty, "RowTitleFontSize");
+            warning.Children.Add(label);
+            summary.Children.Add(warning);
+        }
         summary.Children.Add(new TextBlock { Text = Localizer.Format("PlanSummary", plan.Operations.Count, deletions, Localizer.FileSize(plan.CopyBytes),
             plan.Conflicts.Count, displaySource, displayDestination, Localizer.FileSize(plan.SourceBytes), Localizer.FileSize(plan.DestinationBytes)) +
             (plan.DestinationChanged ? "\n" + Localizer.T("В назначении обнаружены изменения после последней синхронизации.") : "") +
@@ -48,6 +56,14 @@ public sealed class PlanWindow : Window
         table.Columns.Add(new DataGridTextColumn { Header = "Файл / папка", Binding = new Binding("RelativePath"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         table.Columns.Add(new DataGridTextColumn { Header = "Размер", Binding = new Binding(nameof(Operation.DisplayBytes)) { Converter = new FileSizeConverter() }, Width = 130 });
         table.Columns.Add(new DataGridTextColumn { Header = "Корень назначения", Binding = new Binding("Root") { Converter = new DisplayRootConverter(plan.Source.Root, displaySource, plan.Destination.Root, displayDestination) }, Width = 200 });
+        foreach (var column in table.Columns.OfType<DataGridTextColumn>())
+        {
+            var style = new Style(typeof(TextBlock), (Style)FindResource(typeof(TextBlock)));
+            style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            style.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Center));
+            style.Setters.Add(new Setter(ToolTipProperty, new Binding("Text") { RelativeSource = RelativeSource.Self }));
+            column.ElementStyle = style;
+        }
         var tabs = new TabControl(); tabs.Items.Add(new TabItem { Header = "Операции", Content = table });
         var skippedPaths = plan.SkippedPaths;
         if (skippedPaths.Count > 0)
@@ -64,31 +80,25 @@ public sealed class PlanWindow : Window
             tabs.Items.Add(new TabItem { Header = "Конфликты", Content = conflicts });
         }
         Grid.SetRow(tabs, 1); grid.Children.Add(tabs);
-        var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
         if (canApply)
         {
-            var apply = ActionButton(requiresExplicitApply ? "Применить с удалениями" : "Применить этот план",
+            var apply = ActionContent.Button(requiresExplicitApply ? "Применить с удалениями" : "Применить этот план",
                 requiresExplicitApply ? PackIconKind.AlertOutline : PackIconKind.Check);
+            if (requiresExplicitApply)
+            {
+                apply.SetResourceReference(ForegroundProperty, "WarningInk");
+                apply.SetResourceReference(BorderBrushProperty, "WarningInk");
+            }
             apply.IsDefault = !requiresExplicitApply;
             apply.IsEnabled = plan.Operations.Count > 0;
             apply.Click += (_, _) => DialogResult = true;
             buttons.Children.Add(apply);
         }
-        var close = ActionButton(canApply ? "Отмена" : "Закрыть", PackIconKind.Close);
+        var close = ActionContent.Button(canApply ? "Отмена" : "Закрыть", PackIconKind.Close);
         close.IsCancel = true;
-        buttons.Children.Add(close);
+        buttons.Children.Insert(0, close);
         if (requiresExplicitApply) ContentRendered += (_, _) => close.Focus();
-    }
-    private static Button ActionButton(string caption, PackIconKind kind)
-    {
-        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
-        label.SetBinding(TextBlock.TextProperty, Localizer.Translation(caption));
-        var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(new PackIcon { Kind = kind, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center });
-        content.Children.Add(label);
-        var button = new Button { Content = content };
-        button.SetBinding(AutomationProperties.NameProperty, Localizer.Translation(caption));
-        return button;
     }
     private sealed class FileSizeConverter : IValueConverter
     {

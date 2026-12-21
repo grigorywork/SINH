@@ -30,6 +30,13 @@
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
       </Style>
+      <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{DynamicResource ActionFill}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ActionFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource ActionInk}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="16,8"/>
+      </Style>
       <Style TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
         <Setter Property="MinHeight" Value="40"/>
         <Setter Property="Padding" Value="10"/>

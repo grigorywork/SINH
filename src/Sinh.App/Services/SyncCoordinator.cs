@@ -107,7 +107,10 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 ((App)System.Windows.Application.Current).ShowMain();
                 ((App)System.Windows.Application.Current).Notify("Изменения в копии", pair.Name, "conflict");
-                var direction = new DirectionWindow(resolved.Source, resolved.Destination);
+                // Local pairs also have volume IDs. Use USB labels only after checking the device.
+                var usb = SafeEject.VolumeOf(resolved) != null &&
+                    await Task.Run(() => SafeEject.ConnectedTargets([resolved]).Length == 1, cts.Token);
+                var direction = new DirectionWindow(resolved.Source, resolved.Destination, usb ? resolved.UsbSide : null);
                 if (CancelableDialog.Show(direction, System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
                 if (direction.UseDestination)
                 {
@@ -136,7 +139,7 @@ internal sealed class SyncCoordinator : IDisposable
                 HistoryRetentionDays = settings.HistoryRetentionDays,
                 HistoryCapacityProgress = new Progress<HistoryCapacity>(ReportHistoryCapacity)
             };
-            model.TrackTransfer(plan.Operations);
+            var counts = model.TrackTransfer(plan.Operations);
             var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, options, progress, cts.Token));
             model.TrackTransfer([]);
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = fingerprint } : p).ToArray() });
@@ -144,7 +147,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 if (plan.Operations.Count > 0) await Task.Run(async () =>
                 {
-                    if (plan.Operations.Any(o => o.Kind == OperationKind.CopyFile))
+                    if (counts.Added + counts.Updated > 0)
                         await stateStore.SaveTransferAsync(request.PairId, TransferReport.FromPlan(plan, state.ConfirmedAt, reversed));
                     if (request.Mode == SyncMode.Mirror && state.RunId is { } id && plan.Operations.Any(o => o.Before is { Directory: false }))
                         await stateStore.SaveMirrorAsync(request.PairId, new(id, state.ConfirmedAt));
@@ -154,6 +157,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.T("Отчёт запуска сохранить не удалось.") + " " + ex.Message, "error");
             }
+            if (!automatic) model.RecordTransfer(pair, state.ConfirmedAt, counts.Added, counts.Updated, counts.Deleted);
             model.SetStatus("SyncCompleted", plan.Operations.Count);
             pair.Status = "Готово";
             if (automatic && plan.Operations.Count > 0)

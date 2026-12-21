@@ -48,6 +48,13 @@ internal static class ManualPlanChecks
         try
         {
             await model.RunSelectionAsync();
+            Require(model.HasResult && model.AddedFiles == 2 && model.UpdatedFiles == 0 && model.DeletedItems == 1, "Batch receipt lost copies or mirror deletion");
+            var list = await MainWindow.FormatBatchAsync(model.Receipts, coordinator.LoadTransferAsync);
+            Require(list != null && list.Contains("updates") && list.Contains("mirror") && list.Split("report.txt").Length == 3, "Combined report omitted one pair");
+            var stale = model.Receipts[0] with { CompletedAt = DateTimeOffset.MinValue };
+            Require(await MainWindow.FormatBatchAsync([stale], coordinator.LoadTransferAsync) == null, "Reused a different run's report");
+            await model.RunSelectionAsync();
+            Require(model.HasResult && model.AddedFiles == 0 && model.UpdatedFiles == 0 && model.Receipts.Count == 0, "Empty sync reused earlier files");
             var copied = Path.Combine(updates.Destination, "report.txt");
             Require(dialogs == 0 && await File.ReadAllTextAsync(copied) == "updates" &&
                 await File.ReadAllTextAsync(Path.Combine(mirror.Destination, "report.txt")) == "mirror" &&
@@ -81,7 +88,7 @@ internal static class ManualPlanChecks
             settings.Close();
 
             await model.RunSelectionAsync();
-            Require(dialogs == 2 && sawApplyIcon && await File.ReadAllTextAsync(copied) == "updates",
+            Require(!model.HasResult && dialogs == 2 && sawApplyIcon && await File.ReadAllTextAsync(copied) == "updates",
                 "Enabled manual confirmation did not show an accessible apply action or cancellation wrote to the destination");
         }
         finally { timer.Stop(); }
@@ -103,7 +110,7 @@ internal static class ManualPlanChecks
             showedPaths &= labels.Contains(updates.Source) && labels.Contains(updates.Destination) &&
                 labels.Contains(Localizer.T("Изменилась папка B"));
             var caption = Localizer.T(takeDestination ? "Копировать из B · B → A" : "Копировать из A · A → B");
-            var choice = Program.Children<Button>(dialog).SingleOrDefault(button => Equals(button.Content, caption));
+            var choice = Program.Children<Button>(dialog).SingleOrDefault(button => AutomationProperties.GetName(button) == caption);
             if (choice == null) dialog.DialogResult = false;
             else choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         };

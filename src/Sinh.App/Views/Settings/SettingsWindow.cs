@@ -68,7 +68,11 @@ public sealed partial class SettingsWindow : Window
             return about;
         });
         stack.Children.Add(status);
-        var close = new Button { Content = "Закрыть", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 8, 4) }; stack.Children.Add(close);
+        var close = ActionContent.Button("Готово", MaterialDesignThemes.Wpf.PackIconKind.Check, true);
+        close.IsCancel = true;
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        close.Click += (_, _) => { if (IsVisible) Close(); };
+        stack.Children.Add(close);
         Closing += async (_, e) =>
         {
             if (!store.HasPendingSaves) return;

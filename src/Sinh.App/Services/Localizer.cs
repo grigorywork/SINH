@@ -82,7 +82,7 @@ internal sealed class Localizer : INotifyPropertyChanged
             "HistoryWouldExceed" => english ? "History may run out of space. {0} of {1} used. This sync needs {2} more." : "История может переполниться. Занято {0} из {1}. Для этой синхронизации нужно ещё {2}.",
             _ => T(key)
         };
-        if (key == "StagePath" && args.Length > 0) args[0] = T(args[0]?.ToString() ?? "");
+        if (key == "StagePath" && args.Length == 2) return T(args[0]?.ToString() ?? "") + " · " + args[1];
         if (args.Length == 0) return format;
         return string.Format(CultureInfo.GetCultureInfo(english ? "en-US" : "ru-RU"), format, args);
     }

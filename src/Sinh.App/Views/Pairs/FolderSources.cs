@@ -12,6 +12,8 @@ internal sealed class FolderSources : StackPanel
     private readonly TextBox source;
     private readonly StackPanel selection = new();
     private readonly List<CheckBox> choices = [];
+    internal event Action? SelectionChanged;
+    internal string SinglePath { get => source.Text; set => source.Text = value; }
     internal bool Grouped { get; private set; }
     internal IEnumerable<string> SelectedPaths => Grouped ? choices.Where(c => c.IsChecked == true).Select(c => (string)c.Tag) : [source.Text];
     internal FolderSources(string initial, bool multiple)
@@ -20,8 +22,19 @@ internal sealed class FolderSources : StackPanel
         Children.Add(new TextBlock { Text = "Источник", Margin = new Thickness(0, 10, 0, 5) });
         source = new TextBox { Text = initial };
         System.Windows.Automation.AutomationProperties.SetName(source, "Источник");
-        Children.Add(source); Children.Add(selection);
-        var pick = new Button { Content = multiple ? "Добавить папки…" : "Выбрать папку…", HorizontalAlignment = HorizontalAlignment.Left };
+        var row = new DockPanel();
+        Children.Add(selection);
+        Children.Add(row);
+        var pick = new Button
+        {
+            Content = ActionContent.Icon(MaterialDesignThemes.Wpf.PackIconKind.FolderPlusOutline),
+            ToolTip = multiple ? "Добавить папки…" : "Выбрать папку…",
+            Margin = new Thickness(8, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right
+        };
+        System.Windows.Automation.AutomationProperties.SetName(pick, (string)pick.ToolTip);
+        DockPanel.SetDock(pick, Dock.Right);
+        row.Children.Add(pick);
+        row.Children.Add(source);
         pick.Click += (_, _) =>
         {
             try
@@ -31,7 +44,7 @@ internal sealed class FolderSources : StackPanel
             }
             catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), Localizer.Error(ex), "SITHI"); }
         };
-        Children.Add(pick);
+
     }
     internal void AddPaths(IEnumerable<string> added)
     {
@@ -40,6 +53,7 @@ internal sealed class FolderSources : StackPanel
         var existing = choices.Count > 0 ? choices.Select(c => (string)c.Tag) : string.IsNullOrWhiteSpace(source.Text) ? [] : new[] { source.Text };
         var paths = FolderSelection.Accumulate(existing, added);
         choices.Clear(); selection.Children.Clear(); Grouped = paths.Count > 1;
+        SelectionChanged?.Invoke();
         source.Visibility = Grouped ? Visibility.Collapsed : Visibility.Visible;
         if (!Grouped) { source.Text = paths.FirstOrDefault() ?? ""; return; }
         source.Text = "";

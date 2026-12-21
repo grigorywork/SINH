@@ -10,6 +10,9 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     public string ModeCaption => Localizer.T(Pair.Mode switch { SyncMode.Mirror => "Зеркало", SyncMode.TwoWay => "Обмен", _ => "Обновления" });
     public bool IsRunning => status is "Сравнение…" or "Копирование…";
     public bool HasError => status == "Ошибка";
+    public string SourcePath => effectiveSource ?? Pair.Source;
+    public string DestinationPath => effectiveDestination ?? Pair.Destination;
+    public string Arrow => Pair.Mode == SyncMode.TwoWay ? "↔" : "→";
     public string InlinePaths => (effectiveSource ?? Pair.Source) + (Pair.Mode == SyncMode.TwoWay ? " ↔ " : " → ") + (effectiveDestination ?? Pair.Destination);
     private (long Source, long Destination)? sizes;
     public string Sizes => sizes is { } value ? $"A {Localizer.FileSize(value.Source)} · B {Localizer.FileSize(value.Destination)}" : "";
@@ -35,7 +38,7 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
         }
         else if (!ReferenceEquals(Pair.Exclusions, value.Exclusions) || !ReferenceEquals(Pair.IncludedExtensions, value.IncludedExtensions)) UpdateSizes(null);
         Pair = value;
-        RefreshSelection(); Raise(nameof(Name)); Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(Details)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last));
+        RefreshSelection(); Raise(nameof(Name)); Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(SourcePath)); Raise(nameof(DestinationPath)); Raise(nameof(Arrow)); Raise(nameof(Details)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last));
         if (value.Paused) Status = "На паузе"; else if (wasPaused) Status = "Готова к запуску";
     }
     public string Name => Pair.Name;
@@ -45,7 +48,7 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     {
         if (a == (effectiveSource ?? Pair.Source) && b == (effectiveDestination ?? Pair.Destination)) return;
         effectiveSource = a; effectiveDestination = b; UpdateSizes(null);
-        Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(Details)); Raise(nameof(GroupPath));
+        Raise(nameof(Paths)); Raise(nameof(InlinePaths)); Raise(nameof(SourcePath)); Raise(nameof(DestinationPath)); Raise(nameof(Arrow)); Raise(nameof(Details)); Raise(nameof(GroupPath));
     }
     public string Mode => Localizer.T(Pair.Mode switch { SyncMode.Mirror => "Зеркало A → B", SyncMode.TwoWay => "Двусторонний обмен", _ => "Копирование обновлений A → B" });
     public string Last => Pair.LastSuccess?.ToLocalTime().ToString("g") ?? Localizer.T("Ещё не запускалась");

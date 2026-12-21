@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using PackIconKind = MaterialDesignThemes.Wpf.PackIconKind;
 using Sinh.Settings;
 
 namespace Sinh.App;
@@ -16,7 +17,20 @@ public sealed class PairWindow : Window
         Title = original == null ? "SITHI — новая пара" : "SITHI — изменить пару";
         Width = 650; Height = 700; MinWidth = 520; MinHeight = 450; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(24) };
-        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var layout = new DockPanel();
+        Content = layout;
+        var actions = new WrapPanel { Margin = new Thickness(24, 4, 16, 12), HorizontalAlignment = HorizontalAlignment.Right };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        layout.Children.Add(actions);
+        layout.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var header = new DockPanel();
+        var swap = ActionContent.Button("Поменять местами", PackIconKind.SwapHorizontal);
+        DockPanel.SetDock(swap, Dock.Right);
+        header.Children.Add(swap);
+        var heading = new TextBlock { Text = "Папки для синхронизации", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        heading.SetResourceReference(FontSizeProperty, "SectionFontSize");
+        header.Children.Add(heading);
+        panel.Children.Add(header);
         TextBox Field(string title, string value, Panel? host = null)
         {
             host ??= panel;
@@ -30,24 +44,58 @@ public sealed class PairWindow : Window
         var usb = new RadioButton { Content = "USB → ПК", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Source, MinHeight = 40 };
         direction.Children.Add(pc); direction.Children.Add(usb);
         var sources = new FolderSources(pair.Source, original == null); panel.Children.Add(sources);
-        var target = Field("Назначение", pair.Destination);
-        var pickB = new Button { Content = "Выбрать назначение…", HorizontalAlignment = HorizontalAlignment.Left };
-        pickB.Click += (_, _) => { var picker = new OpenFolderDialog(); if (picker.ShowDialog(this) == true) target.Text = picker.FolderName; }; panel.Children.Add(pickB);
+        panel.Children.Add(new TextBlock { Text = "↓  Назначение", Margin = new Thickness(0, 8, 0, 5) });
+        var destination = new DockPanel();
+        var target = new TextBox { Text = pair.Destination };
+        System.Windows.Automation.AutomationProperties.SetName(target, "Назначение");
+        var pickB = new Button { Content = ActionContent.Icon(PackIconKind.FolderOpenOutline), ToolTip = "Выбрать назначение…", Margin = new Thickness(8, 0, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(pickB, "Выбрать назначение…");
+        DockPanel.SetDock(pickB, Dock.Right);
+        destination.Children.Add(pickB);
+        destination.Children.Add(target);
+        panel.Children.Add(destination);
+        pickB.Click += (_, _) =>
+        {
+            var picker = new OpenFolderDialog();
+            if (picker.ShowDialog(this) == true) target.Text = picker.FolderName;
+        };
+        swap.Click += (_, _) =>
+        {
+            if (sources.Grouped) return;
+            (sources.SinglePath, target.Text) = (target.Text, sources.SinglePath);
+            if (pc.IsChecked == true) usb.IsChecked = true;
+            else pc.IsChecked = true;
+        };
         var hint = new TextBlock { Text = "Несколько папок → отдельные копии внутри назначения.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) }; panel.Children.Add(hint);
-        panel.Children.Add(new TextBlock { Text = "Режим", Margin = new Thickness(0, 14, 0, 5) });
-        var mode = new ComboBox { ItemsSource = new[] { "Копирование обновлений A → B", "Зеркало A → B", "Двусторонний обмен" }.Select(Localizer.T).ToArray(), SelectedIndex = (int)pair.Mode }; panel.Children.Add(mode);
+        hint.Visibility = Visibility.Collapsed;
+        sources.SelectionChanged += () =>
+        {
+            swap.IsEnabled = !sources.Grouped;
+            hint.Visibility = sources.Grouped ? Visibility.Visible : Visibility.Collapsed;
+        };
+        var choices = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 12, 0, 6) };
+        panel.Children.Add(choices);
+        var modePanel = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+        var schedulePanel = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+        choices.Children.Add(modePanel);
+        choices.Children.Add(schedulePanel);
+        choices.SizeChanged += (_, e) => { if (e.WidthChanged) choices.Columns = e.NewSize.Width < 550 ? 1 : 2; };
+        modePanel.Children.Add(new TextBlock { Text = "Режим", Margin = new Thickness(0, 0, 0, 5) });
+        var mode = new ComboBox { ItemsSource = new[] { "Копирование обновлений A → B", "Зеркало A → B", "Двусторонний обмен" }.Select(Localizer.T).ToArray(), SelectedIndex = (int)pair.Mode }; modePanel.Children.Add(mode);
+        System.Windows.Automation.AutomationProperties.SetName(mode, "Режим");
+        var options = new StackPanel();
         var deletes = new CheckBox { Content = "Переносить удаления", IsChecked = pair.AllowDeletes }; panel.Children.Add(deletes);
-        var history = new CheckBox { Content = "История файлов", IsChecked = pair.History }; panel.Children.Add(history);
+        var history = new CheckBox { Content = "История файлов", IsChecked = pair.History }; options.Children.Add(history);
         var connect = new CheckBox { Content = "При подключении USB", IsChecked = pair.AutoOnConnect }; panel.Children.Add(connect);
-        var watch = new CheckBox { Content = "При изменении файлов", IsChecked = pair.WatchChanges }; panel.Children.Add(watch);
-        panel.Children.Add(new TextBlock { Text = Localizer.T("Расписание"), Margin = new Thickness(0, 12, 0, 5) });
+        var watch = new CheckBox { Content = "При изменении файлов", IsChecked = pair.WatchChanges }; options.Children.Add(watch);
+        schedulePanel.Children.Add(new TextBlock { Text = Localizer.T("Расписание"), Margin = new Thickness(0, 0, 0, 5) });
         var scheduleKind = new ComboBox
         {
             ItemsSource = new[] { "Без расписания", "Каждый день", "Через день", "Раз в неделю", "Через заданный интервал" }.Select(Localizer.T).ToArray(),
             SelectedIndex = pair.Calendar is { } calendar ? (int)calendar.Frequency + 1 : pair.IntervalMinutes > 0 ? 4 : 0
         };
         System.Windows.Automation.AutomationProperties.SetName(scheduleKind, Localizer.T("Расписание"));
-        panel.Children.Add(scheduleKind);
+        schedulePanel.Children.Add(scheduleKind);
         var calendarFields = new StackPanel();
         panel.Children.Add(calendarFields);
         var clockTime = Field(Localizer.T("Местное время (чч:мм)"), pair.Calendar?.Time.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "09:00", calendarFields);
@@ -77,10 +125,15 @@ public sealed class PairWindow : Window
             if (scheduleKind.SelectedIndex is >= 1 and <= 3) watch.IsChecked = false;
             ShowScheduleFields();
         };
-        var exclusions = Field("Исключения · по одному шаблону на строку", string.Join(Environment.NewLine, pair.Exclusions)); exclusions.AcceptsReturn = true; exclusions.Height = 65;
+        var more = new Expander { Header = "Ещё", Content = options,
+            IsExpanded = pair.WatchChanges || !pair.History || pair.Exclusions.Count > 0 };
+        panel.Children.Add(more);
+        var exclusions = Field("Исключения · по одному шаблону на строку", string.Join(Environment.NewLine, pair.Exclusions), options); exclusions.AcceptsReturn = true; exclusions.Height = 65;
         panel.Children.Add(new TextBlock { Text = "Первый запуск — вручную. Для работы без открытого окна включите автозапуск SITHI.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
-        var actions = new WrapPanel(); var save = new Button { Content = "Сохранить", IsDefault = true }; var cancel = new Button { Content = "Отмена", IsCancel = true };
-        actions.Children.Add(save); actions.Children.Add(cancel); panel.Children.Add(actions);
+        var save = ActionContent.Button("Сохранить пару", PackIconKind.Check, true);
+        save.IsDefault = true;
+        var cancel = new Button { Content = "Отмена", IsCancel = true };
+        actions.Children.Add(cancel); actions.Children.Add(save);
         var saving = false;
         Closing += (_, e) => { if (saving) e.Cancel = true; };
         save.Click += async (_, _) =>

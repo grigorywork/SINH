@@ -31,12 +31,13 @@
         <Image x:Name="BrandIcon" Source="{DynamicResource AppIcon}" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Center"/>
         <TextBlock Text="SITHI" FontSize="{DynamicResource TitleFontSize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
-      <DockPanel Grid.Row="1" Margin="0,0,0,12">
+      <DockPanel Grid.Row="1" Visibility="{Binding ShowList, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,12">
         <Button DockPanel.Dock="Right" Style="{StaticResource IconAction}" Command="{Binding Add}" AutomationProperties.Name="{local:Tr 'Добавить пару'}">
           <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="FolderPlusOutline"/>
         </Button>
         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
           <Button Style="{StaticResource IconAction}" Command="{Binding ToggleView}" AutomationProperties.Name="{local:Tr 'Сменить вид списка'}" ToolTip="{Binding List.Caption}">
+            <StackPanel Orientation="Horizontal">
             <md:PackIcon>
               <md:PackIcon.Style>
                 <Style TargetType="md:PackIcon" BasedOn="{StaticResource ActionGlyph}">
@@ -48,6 +49,8 @@
                 </Style>
               </md:PackIcon.Style>
             </md:PackIcon>
+            <TextBlock Text="{Binding List.Caption}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
           </Button>
           <CheckBox IsChecked="{Binding List.Grouped, Mode=OneWay}" Command="{Binding ToggleGrouping}" AutomationProperties.Name="{local:Tr 'Группы'}" ToolTip="{local:Tr 'Группы'}" MinWidth="44" Margin="0,0,8,0">
             <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="FolderMultipleOutline"/>
@@ -55,7 +58,59 @@
         </WrapPanel>
         <TextBlock Text="{local:Tr 'Пары папок'}" FontSize="{DynamicResource SectionFontSize}" VerticalAlignment="Center"/>
       </DockPanel>
-      <Border Grid.Row="2" x:Name="PairsFrame" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="2" UseLayoutRounding="True">
+      <StackPanel x:Name="Welcome" Grid.Row="2" VerticalAlignment="Center" Margin="0,32">
+        <StackPanel.Style>
+          <Style TargetType="StackPanel">
+            <Style.Triggers><DataTrigger Binding="{Binding HasPairs}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+          </Style>
+        </StackPanel.Style>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,22">
+          <md:PackIcon Kind="Monitor" Width="62" Height="62" Foreground="{DynamicResource Accent}"/>
+          <md:PackIcon Kind="SwapHorizontal" Width="36" Height="36" Margin="22,0" VerticalAlignment="Center" Foreground="{DynamicResource FocusOutline}"/>
+          <md:PackIcon Kind="Harddisk" Width="62" Height="62" Foreground="{DynamicResource Accent}"/>
+        </StackPanel>
+        <TextBlock Text="{local:Tr 'Свяжите две папки'}" FontSize="{DynamicResource DialogTitleFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+        <TextBlock Text="{local:Tr 'Выберите папки на компьютере и флешке. Первую синхронизацию запустите вручную.'}" MaxWidth="440" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,10,0,18"/>
+        <Button Command="{Binding Add}" HorizontalAlignment="Center" Style="{StaticResource PrimaryAction}" AutomationProperties.Name="{local:Tr 'Добавить пару'}">
+          <StackPanel Orientation="Horizontal">
+            <md:PackIcon Kind="FolderPlusOutline" Style="{StaticResource ActionGlyph}"/>
+            <TextBlock Text="{local:Tr 'Добавить пару'}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <TextBlock Text="{local:Tr 'Можно добавить сразу несколько папок.'}" TextAlignment="Center" Margin="0,16,0,0" Foreground="{DynamicResource Muted}"/>
+      </StackPanel>
+      <StackPanel x:Name="ResultPanel" Grid.Row="2" Visibility="{Binding HasResult, Converter={StaticResource BoolVisibility}}" VerticalAlignment="Center" Margin="0,16">
+        <md:PackIcon Kind="CheckCircleOutline" Width="64" Height="64" Foreground="{DynamicResource SuccessInk}" HorizontalAlignment="Center"/>
+        <TextBlock Text="{local:Tr 'Всё синхронизировано'}" FontSize="{DynamicResource DialogTitleFontSize}" FontWeight="SemiBold" TextAlignment="Center" Margin="0,10,0,0"/>
+        <TextBlock Text="{Binding ResultCaption}" TextAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,8,0,20"/>
+        <UniformGrid Rows="1" HorizontalAlignment="Center">
+          <StackPanel Margin="16,0">
+            <TextBlock Text="{Binding AddedFiles}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock Text="{local:Tr 'Добавлено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+          <StackPanel Margin="16,0">
+            <TextBlock Text="{Binding UpdatedFiles}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock Text="{local:Tr 'Обновлено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+          <StackPanel Margin="16,0">
+            <TextBlock Text="{Binding DeletedItems}" FontSize="{DynamicResource SectionFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock Text="{local:Tr 'Удалено'}" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+        </UniformGrid>
+        <WrapPanel HorizontalAlignment="Center" Margin="0,20,0,0">
+          <Button Click="BackToPairs" Content="{local:Tr 'К списку пар'}"/>
+          <Button Click="ShowEjectMenu" IsEnabled="{Binding CanEject}" Style="{StaticResource PrimaryAction}" AutomationProperties.Name="{local:Tr 'Безопасно извлечь USB'}">
+            <StackPanel Orientation="Horizontal">
+              <md:PackIcon Kind="Eject" Style="{StaticResource ActionGlyph}"/>
+              <TextBlock Text="{local:Tr 'Извлечь USB'}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
+          </Button>
+          <Button Click="ShowTransferMenu" Style="{StaticResource IconAction}" AutomationProperties.Name="{local:Tr 'Действия передачи'}">
+            <md:PackIcon Kind="DotsHorizontal" Style="{StaticResource ActionGlyph}"/>
+          </Button>
+        </WrapPanel>
+      </StackPanel>
+      <Border Grid.Row="2" Visibility="{Binding ShowList, Converter={StaticResource BoolVisibility}}" x:Name="PairsFrame" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="2" UseLayoutRounding="True">
       <ListBox ItemsSource="{Binding List.View}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{local:Tr 'Пары синхронизируемых папок'}" x:Name="PairsList" Height="320">
         <ListBox.Style>
           <Style TargetType="ListBox">
@@ -113,15 +168,15 @@
         <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" IsIndeterminate="{Binding ProgressIndeterminate}"/>
         <TextBlock Text="{Binding ProgressInfo}" Margin="0,5,0,0" Foreground="{DynamicResource Muted}"/>
       </StackPanel>
-      <WrapPanel Grid.Row="4" Margin="0,16,0,12">
-        <Button Style="{StaticResource IconAction}" Command="{Binding Compare}" AutomationProperties.Name="{local:Tr 'Сравнить'}">
-          <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="Compare"/>
-        </Button>
-        <Button x:Name="SyncAction" Style="{StaticResource IconAction}" Command="{Binding Sync}" AutomationProperties.Name="{Binding SyncCaption}">
+      <WrapPanel Grid.Row="4" Visibility="{Binding ShowList, Converter={StaticResource BoolVisibility}}" Margin="0,16,0,12">
+        <Button x:Name="SyncAction" Style="{StaticResource PrimaryAction}" Command="{Binding Sync}" AutomationProperties.Name="{Binding SyncCaption}">
           <StackPanel Orientation="Horizontal">
             <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="Sync"/>
-            <TextBlock Text="{Binding SyncSelectionCount}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding SyncCaption}" Margin="6,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
+        </Button>
+        <Button Style="{StaticResource IconAction}" Command="{Binding Compare}" AutomationProperties.Name="{local:Tr 'Сравнить'}">
+          <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="Compare"/>
         </Button>
         <Button Style="{StaticResource IconAction}" Command="{Binding Pause}" AutomationProperties.Name="{local:Tr 'Пауза / продолжить'}">
           <md:PackIcon>
@@ -146,6 +201,12 @@
         </Button>
         <Button Style="{StaticResource IconAction}" Command="{Binding Remove}" AutomationProperties.Name="{local:Tr 'Удалить из списка'}">
           <md:PackIcon Style="{StaticResource ActionGlyph}" Kind="DeleteOutline"/>
+        </Button>
+        <Button Style="{StaticResource IconAction}" Click="ShowEjectMenu" IsEnabled="{Binding CanEject}" AutomationProperties.Name="{local:Tr 'Безопасно извлечь USB'}">
+          <StackPanel Orientation="Horizontal">
+            <md:PackIcon Kind="Eject" Style="{StaticResource ActionGlyph}"/>
+            <TextBlock Text="{local:Tr 'Извлечь USB'}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          </StackPanel>
         </Button>
       </WrapPanel>
       <DockPanel Grid.Row="5">

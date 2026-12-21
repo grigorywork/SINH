@@ -1,0 +1,44 @@
+name: SITHI five-hour paired WPF optimization checks
+on:
+  push:
+    branches: [audit/sithi-eight-optimization]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 16f4614562b9403c5af4e72183e1479e1eb58d91
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8cb3d46d0e03afae3d9b8b0d657fb31178bf6f5b
+          path: after
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: after/global.json
+      - name: Run a paired sample and verify the fixed dashboard
+        shell: pwsh
+        run: ./scripts/Compare-Views.ps1 -Preflight
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sithi-eight-optimization-preflight
+          path: evidence
+      - name: Measure alternating WPF updates and repeat Windows UI checks for five hours
+        shell: pwsh
+        timeout-minutes: 328
+        run: ./scripts/Compare-Views.ps1 -Seconds 18000
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-eight-optimization
+          path: evidence
+          if-no-files-found: error

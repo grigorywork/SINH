@@ -7,6 +7,7 @@ internal static class ProgressProbe
 {
     internal static async Task<int> MeasureAsync(Sinh.App.App app)
     {
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         var path = Directory.CreateTempSubdirectory("sithi-events-").FullName;
         try
         {

@@ -1,0 +1,23 @@
+name: Reproduce settings expansion under delayed WPF rendering
+on:
+  push:
+    branches: [audit/sithi-eight-panel-repro]
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - shell: pwsh
+        run: |
+          dotnet restore SINH.sln --locked-mode
+          if ($LASTEXITCODE) { throw 'Restore failed' }
+          dotnet run --no-restore --project tests/Sinh.WindowsChecks -c Release
+          if ($LASTEXITCODE) { throw 'WPF check failed' }

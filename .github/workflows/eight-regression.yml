@@ -1,0 +1,57 @@
+name: SITHI eight views · five-hour Windows regression
+on:
+  push:
+    branches: [audit/sithi-eight-regression]
+permissions:
+  contents: read
+concurrency:
+  group: sithi-eight-regression
+  cancel-in-progress: false
+env:
+  AUDIT_SOURCE: a391d2a14feecc2422e53e2953dbb06d3cf1bbe7
+jobs:
+  pressure:
+    name: Five hours of core and WPF under sustained pressure
+    runs-on: windows-2025
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.AUDIT_SOURCE }}
+          path: sithi-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: sithi-source/global.json
+      - name: Verify the pressure harness on a disposable Windows fixture
+        shell: pwsh
+        run: |
+          ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/smoke -Seconds 90 -Seed 129000000
+          python ./scripts/Verify-Pressure.py ./artifacts/smoke --seconds 90 --source $env:AUDIT_SOURCE
+      - name: Preserve pressure smoke evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-eight-regression-smoke
+          path: artifacts/smoke
+      - name: Measure quiet baseline then run 18,000 seconds under load
+        timeout-minutes: 330
+        shell: pwsh
+        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/stress -Seconds 18000 -Seed 130000000
+      - name: Verify measured duration, sustained pressure and test results
+        shell: pwsh
+        run: |
+          python ./scripts/Verify-Pressure.py ./artifacts/stress --seconds 18000 --source $env:AUDIT_SOURCE |
+            Tee-Object -FilePath ./artifacts/stress/verified.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-eight-regression
+          path: |
+            artifacts/stress
+            sithi-source/artifacts/windows-validation
+            sithi-source/artifacts/windows-ui
+          if-no-files-found: warn

@@ -13,16 +13,18 @@ namespace Sinh.App;
 internal sealed class Localizer : INotifyPropertyChanged
 {
     private static readonly Dictionary<string, string> English = LoadEnglish();
+    private static readonly string[] RussianFileUnits = ["Б", "КиБ", "МиБ", "ГиБ", "ТиБ"];
+    private static readonly string[] EnglishFileUnits = ["B", "KiB", "MiB", "GiB", "TiB"];
     internal static Localizer Current { get; } = new();
     private string language = "";
     public string Language
     {
-        get => language;
+        get => Volatile.Read(ref language);
         internal set
         {
             var next = value == "en" ? "en" : "ru";
             if (language == next) return;
-            language = next;
+            Volatile.Write(ref language, next);
             CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(next == "en" ? "en-US" : "ru-RU");
             PropertyChanged?.Invoke(this, new(nameof(Language)));
         }
@@ -31,7 +33,7 @@ internal sealed class Localizer : INotifyPropertyChanged
     internal static string T(string russian) => Current.Language == "en" && English.TryGetValue(russian, out var english) ? english : russian;
     internal static string FileSize(long bytes)
     {
-        var units = Current.Language == "en" ? new[] { "B", "KiB", "MiB", "GiB", "TiB" } : new[] { "Б", "КиБ", "МиБ", "ГиБ", "ТиБ" };
+        var units = Current.Language == "en" ? EnglishFileUnits : RussianFileUnits;
         var unit = 0;
         var size = (double)bytes;
         while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
@@ -68,6 +70,7 @@ internal sealed class Localizer : INotifyPropertyChanged
             "ProgressOperations" => english ? "{0:N0} / {1:N0} operations" : "{0:N0} / {1:N0} операций",
             "PlanSpace" => english ? "{0} · free {1} · temporary space {2} · estimated remaining {3}" : "{0} · свободно {1} · временно нужно {2} · останется примерно {3}",
             "PlanSpaceUnknown" => english ? "{0} · temporarily needed {1} · free space unavailable" : "{0} · временно нужно {1} · свободное место неизвестно",
+            "ConfirmPlanDeletions" => english ? "Items to be deleted · {0}. Check the destination root for each deletion." : "Объектов к удалению · {0}. Проверьте корень назначения для каждого удаления.",
             "MirrorHistoryIntro" => english ? "“{0}” · saved versions from the mirror run at {1}" : "«{0}» · версии из запуска зеркала {1}",
             "EjectVeto" => english ? "Windows denied device removal: {0}" : "Windows отклонила извлечение: {0}",
             "PlanSummary" => english ? "Operations: {0} · Deletions: {1} · Copy: {2} · Conflicts: {3}\nSource ({6}): {4}\nDestination ({7}): {5}" : "Операций: {0} · Удалений: {1} · Копирование: {2} · Конфликтов: {3}\nИсточник ({6}): {4}\nНазначение ({7}): {5}",
@@ -145,6 +148,10 @@ internal sealed class LocalizationService : IDisposable
     private readonly SettingsStore store;
     static LocalizationService() => EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) => Localizer.Attach((Window)sender)));
     internal LocalizationService(SettingsStore store) { this.store = store; Localizer.Current.Language = store.Current.Appearance.Language; store.Changed += Changed; }
-    private void Changed(object? sender, AppSettings settings) => System.Windows.Application.Current.Dispatcher.InvokeAsync(() => Localizer.Current.Language = store.Current.Appearance.Language);
+    private void Changed(object? sender, AppSettings settings)
+    {
+        if (Localizer.Current.Language != settings.Appearance.Language)
+            System.Windows.Application.Current.Dispatcher.InvokeAsync(() => Localizer.Current.Language = store.Current.Appearance.Language);
+    }
     public void Dispose() => store.Changed -= Changed;
 }

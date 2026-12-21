@@ -49,7 +49,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public string? ErrorDetails { get; private set; }
     public string Status { get => error != null ? Localizer.Error(error) : Localizer.Format(status, statusArgs.ToArray()); set => SetStatus(value); }
     private void RefreshError() { Raise(nameof(HasError)); CopyError.Refresh(); Raise(nameof(Status)); }
-    public void SetStatus(string key, params object?[] args) { error = null; ErrorDetails = null; status = key; statusArgs = args; RefreshError(); }
+    public void SetStatus(string key, params object?[] args)
+    {
+        var hadError = error != null;
+        error = null; ErrorDetails = null; status = key; statusArgs = args;
+        if (hadError) RefreshError();
+        else Raise(nameof(Status));
+    }
     public void SetError(Exception value, string? details = null) { error = value; ErrorDetails = details ?? value.ToString(); RefreshError(); }
     private Sinh.Core.SyncProgress progress = new("", "");
     public double ProgressValue => progress.Total > 0 ? Math.Clamp(progress.Completed * 100d / progress.Total, 0, 100) : 0;

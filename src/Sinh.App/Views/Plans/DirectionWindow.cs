@@ -26,6 +26,6 @@ public sealed class DirectionWindow : Window
             choice.Click += (_, _) => { UseDestination = useDestination; DialogResult = true; };
             buttons.Children.Add(choice);
         }
-        buttons.Children.Add(new Button { Content = Localizer.T("Позже"), IsCancel = true, Margin = new Thickness(0, 8, 0, 0) });
+        buttons.Children.Add(new Button { Content = Localizer.T("Позже"), IsCancel = true });
     }
 }

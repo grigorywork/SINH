@@ -9,28 +9,44 @@ internal static class WindowMotion
     internal static bool ConserveEnergy { get; set; }
     internal static bool Enabled => !ConserveEnergy && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
     private static readonly DependencyProperty ShownProperty = DependencyProperty.RegisterAttached("Shown", typeof(bool), typeof(WindowMotion), new PropertyMetadata(false));
+    private static readonly Dictionary<UIElement, DoubleAnimation> reveals = [];
 
     internal static void Apply(Window window)
     {
         ApplyPolicy(window);
         if ((bool)window.GetValue(ShownProperty)) return;
         window.SetValue(ShownProperty, true);
-        if (window.Content is UIElement content) Reveal(content, 140);
+        if (window.Content is UIElement content) Reveal(content, 120);
     }
 
     internal static void ApplyPolicy(Window window)
     {
-        TransitionAssist.SetDisableTransitions(window, !Enabled);
-        RippleAssist.SetIsDisabled(window, !Enabled);
-        if (!Enabled && window.Content is UIElement content) content.BeginAnimation(UIElement.OpacityProperty, null);
+        var enabled = Enabled;
+        TransitionAssist.SetDisableTransitions(window, !enabled);
+        RippleAssist.SetIsDisabled(window, !enabled);
+        if (!enabled && reveals.Count > 0)
+        {
+            foreach (var element in reveals.Keys.ToArray())
+                element.BeginAnimation(UIElement.OpacityProperty, null);
+            reveals.Clear();
+        }
         if (window is EasterEggWindow egg) egg.RefreshMotion();
         if (window.DataContext is MainViewModel model) model.RefreshMotion();
     }
 
-    internal static void Reveal(UIElement element, int milliseconds = 100)
+    internal static void Reveal(UIElement element, int milliseconds = 90)
     {
         if (!Enabled) return;
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.88, element.Opacity, TimeSpan.FromMilliseconds(milliseconds))
-        { FillBehavior = FillBehavior.Stop, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }, HandoffBehavior.SnapshotAndReplace);
+        var opacity = (double)element.GetAnimationBaseValue(UIElement.OpacityProperty);
+        var animation = new DoubleAnimation(opacity * .94, opacity, TimeSpan.FromMilliseconds(milliseconds))
+        { FillBehavior = FillBehavior.Stop, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        animation.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(reveals.GetValueOrDefault(element), animation)) return;
+            reveals.Remove(element);
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+        };
+        reveals[element] = animation;
+        element.BeginAnimation(UIElement.OpacityProperty, animation, HandoffBehavior.SnapshotAndReplace);
     }
 }

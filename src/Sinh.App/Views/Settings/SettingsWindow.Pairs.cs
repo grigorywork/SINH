@@ -11,13 +11,22 @@ public sealed partial class SettingsWindow
 {
     private ComboBox PairPicker(StackPanel panel)
     {
-        var picker = new ComboBox { ItemsSource = store.Current.Pairs, DisplayMemberPath = nameof(FolderPair.Name), SelectedIndex = store.Current.Pairs.Count > 0 ? 0 : -1, MinHeight = 40 };
+        var picker = new ComboBox
+        {
+            ItemsSource = store.Current.Pairs,
+            DisplayMemberPath = nameof(FolderPair.Name),
+            SelectedIndex = store.Current.Pairs.Count > 0 ? 0 : -1,
+            MinHeight = 40,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
         System.Windows.Automation.AutomationProperties.SetName(picker, Localizer.T("Пары папок"));
         picker.DropDownOpened += (_, _) =>
         {
+            var pairs = store.Current.Pairs;
+            if (ReferenceEquals(picker.ItemsSource, pairs)) return;
             var id = (picker.SelectedItem as FolderPair)?.Id;
-            picker.ItemsSource = store.Current.Pairs;
-            picker.SelectedItem = store.Current.Pairs.FirstOrDefault(p => p.Id == id) ?? store.Current.Pairs.FirstOrDefault();
+            picker.ItemsSource = pairs;
+            picker.SelectedItem = pairs.FirstOrDefault(p => p.Id == id) ?? pairs.FirstOrDefault();
         };
         panel.Children.Add(picker); return picker;
     }

@@ -22,6 +22,7 @@ public sealed class DeveloperSignature : UserControl
             Style = (Style)FindResource("MaterialDesignFlatButton"),
             MinHeight = 40,
             MinWidth = 96,
+            Margin = new Thickness(0, 4, 0, 4),
             Padding = new Thickness(12, 8, 12, 8),
             ToolTip = "Разработчик MSS9LN"
         };

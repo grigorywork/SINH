@@ -33,7 +33,7 @@ public sealed partial class SettingsWindow
         var font = new ComboBox { ItemsSource = FontCatalog.Choices().ToArray(), ItemTemplate = new DataTemplate { VisualTree = fontLabel }, SelectedValuePath = "Key", SelectedValue = a.Font, IsTextSearchEnabled = true };
         TextSearch.SetTextPath(font, "Label");
         font.SelectionChanged += (_, _) => { if (font.SelectedValue is string f) Save(s => s with { Appearance = s.Appearance with { Font = f } }); }; panel.Children.Add(font);
-        var glass = new Button { Content = "Редактор стекла…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+        var glass = new Button { Content = "Редактор стекла…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 8, 4) };
         glass.Click += async (_, _) =>
         {
             var editor = new GlassWindow(store.Current.Appearance) { Owner = this };

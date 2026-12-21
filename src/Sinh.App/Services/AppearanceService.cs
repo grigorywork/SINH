@@ -18,7 +18,10 @@ internal sealed class AppearanceService : IDisposable
     private Color appliedAccent;
     private bool appliedHighContrast;
     private bool appliedConserve;
+    private bool appliedMotion;
     private Color appliedSurface;
+    private int applyQueued;
+    private volatile bool disposed;
 
     static AppearanceService() => EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(WindowLoaded));
     public AppearanceService(SettingsStore store, WindowsPower? power = null)
@@ -53,14 +56,26 @@ internal sealed class AppearanceService : IDisposable
     private void Changed(object? sender, AppSettings settings)
     {
         if (Volatile.Read(ref applied) != settings.Appearance)
-            System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
+            RequestApply();
     }
-    private void SystemChanged(object sender, UserPreferenceChangedEventArgs e) => System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
-    private void PowerChanged() => System.Windows.Application.Current.Dispatcher.InvokeAsync(Apply);
+    private static bool SameVisualAppearance(Appearance? previous, Appearance current) =>
+        previous == current || (previous != null && previous.Language != current.Language &&
+            previous == (current with { Language = previous.Language }));
+    private void SystemChanged(object sender, UserPreferenceChangedEventArgs e) => RequestApply();
+    private void PowerChanged() => RequestApply();
     private void MotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(SystemParameters.ClientAreaAnimation) or nameof(SystemParameters.HighContrast))) return;
-        System.Windows.Application.Current.Dispatcher.InvokeAsync(() => { Apply(); foreach (Window window in System.Windows.Application.Current.Windows) WindowMotion.ApplyPolicy(window); });
+        if (e.PropertyName is nameof(SystemParameters.ClientAreaAnimation) or nameof(SystemParameters.HighContrast))
+            RequestApply();
+    }
+    private void RequestApply()
+    {
+        if (disposed || Interlocked.Exchange(ref applyQueued, 1) != 0) return;
+        System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            Volatile.Write(ref applyQueued, 0);
+            if (!disposed) Apply();
+        });
     }
     private bool IsDark(Appearance a) => a.Theme == Theme.System
         ? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0
@@ -85,7 +100,19 @@ internal sealed class AppearanceService : IDisposable
             _ => SystemParameters.WindowGlassColor
         };
         if (highContrast) accent = SystemColors.HighlightColor;
-        if (applied == a && appliedDark == dark && appliedAccent == accent && appliedHighContrast == highContrast && appliedConserve == conserve) return;
+        WindowMotion.ConserveEnergy = conserve;
+        var motion = WindowMotion.Enabled;
+        if (SameVisualAppearance(applied, a) &&
+            appliedDark == dark && appliedAccent == accent && appliedHighContrast == highContrast && appliedConserve == conserve)
+        {
+            Volatile.Write(ref applied, a);
+            if (appliedMotion != motion)
+            {
+                appliedMotion = motion;
+                foreach (Window window in app.Windows) WindowMotion.ApplyPolicy(window);
+            }
+            return;
+        }
         var (background, panel, ink, muted, line, selection) = a.Theme switch
         {
             Theme.Graphite => ("#1E2429", "#252C33", "#F2F5F5", "#AFBAC3", "#52616B", "#303D42"),
@@ -101,6 +128,7 @@ internal sealed class AppearanceService : IDisposable
         app.Resources["Line"] = highContrast ? SystemColors.WindowTextBrush : Brush(line);
         app.Resources["SelectionSurface"] = highContrast ? SystemColors.WindowBrush : Brush(selection);
         app.Resources["Accent"] = Frozen(new SolidColorBrush(accent));
+        app.Resources["FocusOutline"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#B1D7FF" : "#274874");
         app.Resources["AppFontFamily"] = FontCatalog.Resolve(a.Font);
         app.Resources["AppFontSize"] = 14 * a.Scale;
         app.Resources["TitleFontSize"] = 32 * a.Scale;
@@ -134,8 +162,8 @@ internal sealed class AppearanceService : IDisposable
         appliedAccent = accent;
         appliedHighContrast = highContrast;
         appliedConserve = conserve;
+        appliedMotion = motion;
         appliedSurface = surface;
-        WindowMotion.ConserveEnergy = conserve;
         foreach (Window window in app.Windows)
         {
             NativeAppearance.Apply(window, a, dark, surface, conserve);
@@ -170,6 +198,7 @@ internal sealed class AppearanceService : IDisposable
     private static T Frozen<T>(T value) where T : Freezable { value.Freeze(); return value; }
     public void Dispose()
     {
+        disposed = true;
         store.Changed -= Changed;
         if (power != null) power.Changed -= PowerChanged;
         SystemEvents.UserPreferenceChanged -= SystemChanged;

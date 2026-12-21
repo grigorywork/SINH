@@ -70,7 +70,9 @@ public sealed partial class SettingsWindow
     private void Numeric(StackPanel panel, string label, int current, int min, int max, Action<int> save)
     {
         panel.Children.Add(Text(label));
-        var row = new DockPanel(); var apply = new Button { Content = "Применить", Margin = new Thickness(8, 0, 0, 0) }; DockPanel.SetDock(apply, Dock.Right); row.Children.Add(apply);
+        var row = new DockPanel();
+        var apply = new Button { Content = "Применить", Margin = new Thickness(8, 4, 0, 4) };
+        DockPanel.SetDock(apply, Dock.Right); row.Children.Add(apply);
         var input = new TextBox { Text = current.ToString() }; row.Children.Add(input); panel.Children.Add(row);
         System.Windows.Automation.AutomationProperties.SetName(input, label);
         apply.Click += (_, _) => { if (int.TryParse(input.Text, out var value) && value >= min && value <= max) save(value); else status.Text = $"Введите целое число от {min} до {max}."; };

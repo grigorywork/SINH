@@ -49,7 +49,7 @@ public sealed partial class SettingsWindow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
             }));
             var message = Localizer.Format("ImportSummary", snapshot.Pairs.Count, invalid);
-            if (MessageBox.Show(this, message, "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(this, message, "SITHI", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             await ConfigurationBackups.SaveAsync(store.Current);
             var previous = store.Current.AutoStart;
             await StartupManager.SetEnabledAsync(false);

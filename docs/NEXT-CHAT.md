@@ -1,5 +1,11 @@
 # SITHI 0.7.0-preview.3
 
+## 21 декабря · [SITHI 0.7.0-preview.4](https://github.com/grigorywork/SINH/releases/tag/v0.7.0-preview.4)
+
+Опубликована отдельная предварительная версия Windows x64 без цифровой подписи. Тег на `028f1d5`, программа и тесты от `a391d2a`. [Windows](https://github.com/grigorywork/SINH/actions/runs/50892006740) — 88/88 ядро, 32/32 WPF и запуск portable. [Проверены](https://github.com/grigorywork/SINH/actions/runs/50892856674) семь размеров значка и самостоятельный запуск EXE. Оба файла скачаны без входа, SHA256 совпали с [контрольными суммами](https://github.com/grigorywork/SINH/releases/download/v0.7.0-preview.4/SHA256SUMS.txt). EXE внутри ZIP идентичен отдельному файлу.
+
+[Два часовых этапа на версии выпуска](https://github.com/grigorywork/SINH/actions/runs/50892091933) запущены, завершение предстоит проверить отдельно от пятичасовой регрессии.
+
 ## 21 декабря · сравнение интерфейса и запуск регрессии
 
 [Сравнение Windows](https://github.com/grigorywork/SINH/actions/runs/50824734727) на `16f4614` и `8cb3d46` прошло с 14:42:33,086 до 19:43:29,069 UTC. Таймер стенда показал 18 055,6475168 с. Включены 144 парных цикла и 20 проверок WPF по 32 успешных сценария. Сборка, короткая проба и WPF №0 исключены. Проверены все журналы и [исходный ZIP](https://github.com/grigorywork/SINH/actions/runs/50824734727/artifacts/17473187805). SHA256 совпал с GitHub, `c058f4c0120bcc3eb1f607fd2beb9e393ab5194f80db6464d8d3f3818c2958d3`. Новых сбоев в этом сравнении нет.

@@ -56,6 +56,21 @@ internal static class Program
         using var power = new WindowsPower(() => onBattery);
         using var appearance = new AppearanceService(store, power);
         var model = new MainViewModel(store);
+        var errorChanges = 0;
+        var startingStatus = model.Status;
+        void CountErrors(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.HasError)) errorChanges++;
+        }
+        model.PropertyChanged += CountErrors;
+        for (var index = 0; index < 100; index++) model.ReportProgress(new("Сканирование", "fixture", index));
+        Require(errorChanges == 0, "Scan progress refreshed an unchanged error state");
+        model.SetError(new System.IO.IOException("test fixture"));
+        Require(model.CopyError.CanExecute(null), "A real error did not enable the diagnostic action");
+        model.SetStatus(startingStatus);
+        Require(errorChanges == 2 && !model.CopyError.CanExecute(null), "Clearing a real error lost the diagnostic state change");
+        model.PropertyChanged -= CountErrors;
+        Console.WriteLine("PASS 100 progress reports avoid error refresh while errors still update their controls");
         var window = new MainWindow(model); app.MainWindow = window;
         window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(window.IsLoaded && window.IsVisible, "MainWindow did not load");
@@ -66,11 +81,18 @@ internal static class Program
         Require(TransitionAssist.GetDisableTransitions(window) == !WindowMotion.Enabled && RippleAssist.GetIsDisabled(window) == !WindowMotion.Enabled, "Reduced-motion policy did not reach Material Design controls");
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Glass = true } });
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var animatedList = (UIElement)window.FindName("PairsFrame");
+        if (WindowMotion.Enabled)
+        {
+            WindowMotion.Reveal(animatedList, 5000);
+            Require(DependencyPropertyHelper.GetValueSource(animatedList, UIElement.OpacityProperty).IsAnimated, "The child reveal did not animate");
+        }
         onBattery = true; power.Refresh();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(!WindowMotion.Enabled && TransitionAssist.GetDisableTransitions(window) &&
             RippleAssist.GetIsDisabled(window) && ReferenceEquals(window.Background, app.Resources["Surface"]) &&
-            store.Current.Appearance.Glass, "Power-saving policy did not disable motion and glass without losing preferences");
+            store.Current.Appearance.Glass && !DependencyPropertyHelper.GetValueSource(animatedList, UIElement.OpacityProperty).IsAnimated,
+            "Power-saving policy did not disable active child motion and glass without losing preferences");
         onBattery = false; power.Refresh();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(!WindowMotion.ConserveEnergy && ReferenceEquals(window.Background, app.Resources["Surface"]) == SystemParameters.HighContrast,
@@ -83,6 +105,19 @@ internal static class Program
         foreach (var expander in Children<Expander>(settings).ToArray()) expander.IsExpanded = true;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(Children<Expander>(settings).All(e => e.Content != null), "Lazy settings panel failed");
+        var expandedSection = Children<Expander>(settings).First();
+        var sectionContent = (UIElement)expandedSection.Content;
+        if (WindowMotion.Enabled)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (DependencyPropertyHelper.GetValueSource(sectionContent, UIElement.OpacityProperty).IsAnimated)
+                await Task.Delay(20, timeout.Token);
+        }
+        expandedSection.IsExpanded = false;
+        expandedSection.IsExpanded = true;
+        Require(ReferenceEquals(sectionContent, expandedSection.Content) &&
+            !DependencyPropertyHelper.GetValueSource(sectionContent, UIElement.OpacityProperty).IsAnimated,
+            "Reopening an existing settings section rebuilt its content or restarted a reveal");
         Require(Children<Expander>(settings).Count() == 5, "Settings contain redundant sections");
         Require(ReferenceEquals(settings.Icon, window.Icon) && Children<Image>(settings).Any(image => ReferenceEquals(image.Source, window.Icon)),
             "The settings window and About panel must use the shared SITHI icon");
@@ -109,7 +144,9 @@ internal static class Program
         var glass = new GlassWindow(original) { Owner = window }; glass.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Children<Slider>(glass).First().Value = 17; glass.Close();
         Require(glass.Result == null && store.Current.Appearance == original, "Closing glass draft saved settings");
+        var surfaceBeforeLanguage = app.Resources["Surface"];
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Language = "en" } }); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(ReferenceEquals(surfaceBeforeLanguage, app.Resources["Surface"]), "Changing language rebuilt the visual palette");
         var compare = Children<Button>(window).Single(b => AutomationProperties.GetName(b) == "Compare");
         Require(compare.Content is PackIcon { Kind: PackIconKind.Compare } && compare.ToolTip?.ToString() == "Compare" &&
             new ButtonAutomationPeer(compare).GetName() == "Compare" && compare.Focusable && compare.MinHeight >= 40 && compare.MinWidth >= 40,

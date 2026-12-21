@@ -44,7 +44,8 @@ public sealed class HistoryWindow : Window
         {
             if (table.SelectedItem is not HistoryRow row || !restore.IsEnabled) return;
             var selected = row.Entry;
-            if (MessageBox.Show(this, Localizer.T("Безвозвратно удалить выбранную архивную версию?") + "\n" + row.OriginalPath, "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(this, Localizer.T("Безвозвратно удалить выбранную архивную версию?") + "\n" + row.OriginalPath,
+                "SITHI", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             restore.IsEnabled = remove.IsEnabled = false;
             try { await history.DeleteAsync(selected, cancellation.Token); await LoadAsync(); }
             catch (OperationCanceledException) { }
@@ -59,7 +60,8 @@ public sealed class HistoryWindow : Window
             try
             {
                 var target = await Task.Run(() => HistoryTarget.Resolve(selected, pair));
-                if (MessageBox.Show(this, Localizer.T("Восстановить файл?") + "\n" + target.DisplayPath + "\n" + Localizer.T("Текущая версия, если есть, попадёт в историю."), "SITHI", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+                if (MessageBox.Show(this, Localizer.T("Восстановить файл?") + "\n" + target.DisplayPath + "\n" + Localizer.T("Текущая версия, если есть, попадёт в историю."),
+                    "SITHI", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
                 await Task.Run(() => history.RestoreAsync(target.Entry, [target.Root], limit, cancellation.Token, target.Available));
                 status.Text = Localizer.T("Версия восстановлена. Перед следующей синхронизацией сверка обнаружит это изменение."); await LoadAsync();
             }

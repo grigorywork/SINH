@@ -21,12 +21,23 @@ public sealed partial class SettingsWindow : Window
         this.getSystemVolumeId = getSystemVolumeId;
         this.store = store; Title = "SITHI — настройки"; Width = 720; Height = 760; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var stack = new StackPanel { Margin = new Thickness(24) };
-        Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Content = new ScrollViewer
+        {
+            Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
         var heading = new TextBlock { Text = "Настройки", Margin = new Thickness(0, 0, 0, 16) }; heading.SetResourceReference(TextBlock.FontSizeProperty, "DialogTitleFontSize"); stack.Children.Add(heading);
         void Section(string title, Func<UIElement> build)
         {
             var expander = new Expander { Header = title };
-            expander.Expanded += (_, _) => { if (expander.Content == null) expander.Content = build(); if (expander.Content is DependencyObject content) Localizer.Attach(content); if (expander.Content is UIElement element) WindowMotion.Reveal(element); };
+            expander.Expanded += (_, e) =>
+            {
+                if (!ReferenceEquals(e.Source, expander) || expander.Content != null) return;
+                var content = build();
+                expander.Content = content;
+                Localizer.Attach(content);
+                WindowMotion.Reveal(content);
+            };
             stack.Children.Add(expander);
         }
         Section("Внешний вид", AppearancePanel);
@@ -57,7 +68,7 @@ public sealed partial class SettingsWindow : Window
             return about;
         });
         stack.Children.Add(status);
-        var close = new Button { Content = "Закрыть", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) }; stack.Children.Add(close);
+        var close = new Button { Content = "Закрыть", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 8, 4) }; stack.Children.Add(close);
         Closing += async (_, e) =>
         {
             if (!store.HasPendingSaves) return;

@@ -23,10 +23,26 @@ public sealed class PlanWindow : Window
                     (estimate.Fits == false ? " · " + Localizer.T("Места может не хватить") : "")
                 : Localizer.Format("PlanSpaceUnknown", path, Localizer.FileSize(estimate.PeakBytes));
         }));
-        var header = new TextBlock { Text = Localizer.Format("PlanSummary", plan.Operations.Count, plan.Deletes, Localizer.FileSize(plan.CopyBytes),
+        var deletions = plan.Deletes;
+        var requiresExplicitApply = canApply && deletions > 0;
+        var summary = new StackPanel();
+        if (requiresExplicitApply)
+            summary.Children.Add(new TextBlock
+            {
+                Text = Localizer.Format("ConfirmPlanDeletions", deletions),
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+        summary.Children.Add(new TextBlock { Text = Localizer.Format("PlanSummary", plan.Operations.Count, deletions, Localizer.FileSize(plan.CopyBytes),
             plan.Conflicts.Count, displaySource, displayDestination, Localizer.FileSize(plan.SourceBytes), Localizer.FileSize(plan.DestinationBytes)) +
             (plan.DestinationChanged ? "\n" + Localizer.T("В назначении обнаружены изменения после последней синхронизации.") : "") +
-            (spaceSummary.Length == 0 ? "" : "\n" + spaceSummary + "\n" + Localizer.T("Оценка без запаса на архив и историю.")), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) }; grid.Children.Add(header);
+            (spaceSummary.Length == 0 ? "" : "\n" + spaceSummary + "\n" + Localizer.T("Оценка без запаса на архив и историю.")), TextWrapping = TextWrapping.Wrap });
+        grid.Children.Add(new ScrollViewer
+        {
+            Content = summary, MaxHeight = 160, Margin = new Thickness(0, 0, 0, 16),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        });
         var table = new DataGrid { IsReadOnly = true, AutoGenerateColumns = false, ItemsSource = plan.Operations, EnableRowVirtualization = true, EnableColumnVirtualization = true, CanUserAddRows = false };
         table.Columns.Add(new DataGridTextColumn { Header = "Действие", Binding = new Binding("Action") { Converter = Localizer.CaptionConverter }, Width = 150 });
         table.Columns.Add(new DataGridTextColumn { Header = "Файл / папка", Binding = new Binding("RelativePath"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
@@ -51,8 +67,9 @@ public sealed class PlanWindow : Window
         var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
         if (canApply)
         {
-            var apply = ActionButton("Применить этот план", PackIconKind.Check);
-            apply.IsDefault = true;
+            var apply = ActionButton(requiresExplicitApply ? "Применить с удалениями" : "Применить этот план",
+                requiresExplicitApply ? PackIconKind.AlertOutline : PackIconKind.Check);
+            apply.IsDefault = !requiresExplicitApply;
             apply.IsEnabled = plan.Operations.Count > 0;
             apply.Click += (_, _) => DialogResult = true;
             buttons.Children.Add(apply);
@@ -60,6 +77,7 @@ public sealed class PlanWindow : Window
         var close = ActionButton(canApply ? "Отмена" : "Закрыть", PackIconKind.Close);
         close.IsCancel = true;
         buttons.Children.Add(close);
+        if (requiresExplicitApply) ContentRendered += (_, _) => close.Focus();
     }
     private static Button ActionButton(string caption, PackIconKind kind)
     {

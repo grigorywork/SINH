@@ -94,6 +94,7 @@
                     </Trigger>
                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
                       <Setter TargetName="Separator" Property="Visibility" Value="Collapsed"/>
+                      <Setter TargetName="RowOutline" Property="BorderBrush" Value="{DynamicResource FocusOutline}"/>
                       <Setter TargetName="RowOutline" Property="BorderThickness" Value="2"/>
                     </Trigger>
                   </ControlTemplate.Triggers>

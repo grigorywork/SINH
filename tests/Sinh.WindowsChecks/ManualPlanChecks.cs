@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Sinh.App;
@@ -39,7 +40,7 @@ internal static class ManualPlanChecks
             var dialog = Application.Current.Windows.OfType<PlanWindow>().FirstOrDefault(w => w.IsVisible && w.IsLoaded);
             if (dialog == null) return;
             dialogs++;
-            sawApplyIcon |= Program.Children<Button>(dialog).Any(b => AutomationProperties.GetName(b) == Localizer.T("Применить этот план") &&
+            sawApplyIcon |= Program.Children<Button>(dialog).Any(b => b.IsDefault && AutomationProperties.GetName(b) == Localizer.T("Применить этот план") &&
                 Program.Children<PackIcon>(b).Any(icon => icon.Kind == PackIconKind.Check));
             dialog.DialogResult = false;
         };
@@ -120,6 +121,28 @@ internal static class ManualPlanChecks
         }
         finally { directionTimer.Stop(); }
         Console.WriteLine("PASS destination-change dialog shows both local paths and both directions copy the chosen version");
+
+        await File.WriteAllTextAsync(obsolete, "Keep until explicitly approved");
+        var deletePlan = await new ComparisonService().CompareAsync(new SyncRequest(mirror.Id, mirror.Source, mirror.Destination, Sinh.Core.SyncMode.Mirror, true));
+        Require(deletePlan.Deletes == 1, "The fixture did not produce the expected deletion");
+        var confirmation = new PlanWindow(deletePlan, true);
+        var checkedConfirmation = false;
+        confirmation.ContentRendered += (_, _) =>
+        {
+            try
+            {
+                var apply = Program.Children<Button>(confirmation).Single(b => AutomationProperties.GetName(b) == Localizer.T("Применить с удалениями"));
+                var cancel = Program.Children<Button>(confirmation).Single(b => b.IsCancel);
+                checkedConfirmation = !apply.IsDefault && ReferenceEquals(FocusManager.GetFocusedElement(confirmation), cancel) &&
+                    Program.Children<TextBlock>(confirmation).Any(text => text.Text == Localizer.Format("ConfirmPlanDeletions", 1));
+                Program.Capture(confirmation, "plan-with-deletions");
+            }
+            finally { confirmation.DialogResult = false; }
+        };
+        using var confirmationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var approved = CancelableDialog.Show(confirmation, Application.Current.MainWindow, confirmationTimeout.Token);
+        Require(checkedConfirmation && approved != true && File.Exists(obsolete), "A deletion plan lacked an explicit warning or safe initial focus");
+        Console.WriteLine("PASS deletion plans put initial focus on Cancel and require explicit apply");
     }
 
     private static void Require(bool condition, string message)

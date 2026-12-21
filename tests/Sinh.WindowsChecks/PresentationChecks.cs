@@ -82,8 +82,9 @@ internal static class PresentationChecks
             var outline = (SolidColorBrush)window.FindResource("Accent");
             var selected = Program.Children<ListBoxItem>(list).Single(row => row.IsSelected);
             var rowOutline = (Border)selected.Template.FindName("RowOutline", selected);
+            var rowBrush = selected.IsKeyboardFocusWithin ? window.FindResource("FocusOutline") : outline;
             Require(SystemParameters.HighContrast || (surface.Color == color && outline.Color == accent), "New theme colors did not reach WPF");
-            Require(rowOutline.CornerRadius.TopLeft == 6 && rowOutline.BorderThickness.Left >= 1 && rowOutline.BorderBrush == outline,
+            Require(rowOutline.CornerRadius.TopLeft == 6 && rowOutline.BorderThickness.Left >= 1 && ReferenceEquals(rowOutline.BorderBrush, rowBrush),
                 "The selected row lost its rounded accent outline");
             Program.Capture(window, file);
         }
@@ -160,6 +161,7 @@ internal static class PresentationChecks
         var template = new FolderPair
         {
             Source = Path.Combine(directory, "source"), Destination = Path.Combine(directory, "usb"),
+            Name = "Тестовая пара " + new string('Ж', 45),
             UsbId = Guid.NewGuid(), UsbRelativePath = "usb"
         };
         await store.UpdateAsync(s => s with
@@ -178,6 +180,8 @@ internal static class PresentationChecks
         {
             Owner = owner
         };
+        settings.Width = settings.MinWidth;
+        settings.Height = settings.MinHeight;
         settings.Show();
         try
         {
@@ -189,9 +193,22 @@ internal static class PresentationChecks
                     await Task.Delay(20, loaded.Token);
             var panel = (StackPanel)section.Content;
             var picker = panel.Children.OfType<ComboBox>().Single();
+            var actions = panel.Children.OfType<WrapPanel>().Single();
+            if (WindowMotion.Enabled) await Task.Delay(TimeSpan.FromMilliseconds(350));
+            await Layout(settings);
+            var pickerBounds = picker.TransformToAncestor(panel).TransformBounds(new Rect(picker.RenderSize));
+            var actionBounds = actions.Children.OfType<Button>().Select(actionButton =>
+                actionButton.TransformToAncestor(panel).TransformBounds(new Rect(actionButton.RenderSize))).ToArray();
+            Program.Capture(settings, "settings-pairs-narrow");
+            Require(actionBounds.Length == 4 && actionBounds.All(bounds =>
+                bounds.Top - pickerBounds.Bottom >= 7.5 && bounds.Right <= panel.ActualWidth + 1),
+                $"The dropdown and actions touch or overflow. Panel width {panel.ActualWidth}, picker {pickerBounds}, buttons {string.Join(" | ", actionBounds)}");
+            for (var i = 0; i < actionBounds.Length; i++)
+                for (var j = i + 1; j < actionBounds.Length; j++)
+                    Require(!actionBounds[i].IntersectsWith(actionBounds[j]), "Pair action buttons overlap");
             picker.SelectedIndex = 1;
             var selected = ((FolderPair)picker.SelectedItem).Id;
-            var button = panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>()
+            var button = actions.Children.OfType<Button>()
                 .Single(b => AutomationProperties.GetName(b) == Localizer.T("Действия для всех пар"));
             Require(Equals(button.ToolTip, Localizer.T("Действия для всех пар")) && button.MinHeight >= 40 && button.Focusable,
                 "Bulk USB options lost their accessible name, tooltip or hit area");
@@ -218,7 +235,7 @@ internal static class PresentationChecks
             await WaitForSaveAsync();
             Require(volumeReads == 1 && store.Current.Pairs.All(p => !p.AutoOnConnect) && ((FolderPair)picker.SelectedItem).Id == selected,
                 "Bulk disable probed drives, missed a profile or lost selection");
-            Console.WriteLine("PASS accessible bulk USB enable and disable menu, edit guard, pause and selection preservation");
+            Console.WriteLine("PASS separated controls at minimum settings width, accessible bulk USB menu, edit guard, pause and selection preservation");
 
             void Select(string caption)
             {

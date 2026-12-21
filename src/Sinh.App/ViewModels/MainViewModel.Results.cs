@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
 
     internal void RecordTransfer(PairViewModel row, DateTimeOffset confirmedAt, int added, int updated, int deleted)
     {
-        if (!BatchActive) return;
+        if (!BatchActive || !Store.Current.ShowSyncSummary) return;
         if (added + updated > 0) receipts.Add(new(row.Pair.Id, row.Name, confirmedAt));
         AddedFiles += added;
         UpdatedFiles += updated;

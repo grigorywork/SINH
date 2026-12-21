@@ -55,6 +55,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             : Localizer.Format(status, statusArgs);
         set => SetStatus(value);
     }
+    internal void ResetSelectionStatus() => SetStatus(EmptyHint);
     private void RefreshError() { Raise(nameof(HasError)); CopyError.Refresh(); Raise(nameof(Status)); }
     public void SetStatus(string key, params object?[] args)
     {
@@ -135,6 +136,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private void LocaleChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { Raise(nameof(Status)); Raise(nameof(ProgressInfo)); Raise(nameof(SyncCaption)); Raise(nameof(ResultCaption)); List.RefreshLanguage(); foreach (var pair in Pairs) pair.RefreshLanguage(); }
     private void Load(AppSettings s)
     {
+        if (HasResult && !s.ShowSyncSummary) DismissResult();
         List.Configure(s);
         var id = Selected?.Pair.Id;
         // Sync receipts and calendar ticks change metadata, not membership or grouping.
@@ -159,11 +161,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
         }
         if (HasResult) DismissResult();
-        if (!HasError && !Busy && (status == EmptyHint || status == "Всё синхронизировано"))
-        {
-            status = EmptyHint;
-            Raise(nameof(Status));
-        }
+        if (!HasError && !Busy && status == EmptyHint) Raise(nameof(Status));
         hasBoundVolumes = s.Pairs.Any(p => SafeEject.VolumeOf(p) != null);
         Raise(nameof(HasPairs));
         Raise(nameof(ShowList));
@@ -217,8 +215,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         finally { PendingPairs = 0; batchActive = false; batchCompletion.TrySetResult(); RefreshCommands(); }
         if (!stopBatch && completed == selectedIds.Length)
         {
-            SetStatus("Всё синхронизировано");
-            PublishResult(completed);
+            if (Store.Current.ShowSyncSummary) PublishResult(completed);
             SelectionSynchronized?.Invoke(completed);
         }
         else

@@ -158,7 +158,7 @@ internal sealed class SyncCoordinator : IDisposable
                 ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.T("Отчёт запуска сохранить не удалось.") + " " + ex.Message, "error");
             }
             if (!automatic) model.RecordTransfer(pair, state.ConfirmedAt, counts.Added, counts.Updated, counts.Deleted);
-            model.SetStatus("SyncCompleted", plan.Operations.Count);
+            model.ResetSelectionStatus();
             pair.Status = "Готово";
             if (automatic && plan.Operations.Count > 0)
                 ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");

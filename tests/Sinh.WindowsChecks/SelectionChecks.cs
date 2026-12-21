@@ -29,7 +29,7 @@ internal static class SelectionChecks
         };
         await model.RunSelectionAsync();
         Require(order.SequenceEqual(new[] { selected[0].Id, selected[2].Id }) && !model.BatchActive, "Checked profiles were skipped or unchecked profiles ran");
-        Require(successes.SequenceEqual([2]) && model.Status == Localizer.T("Всё синхронизировано"), "Completed updates and mirror did not produce one batch success");
+        Require(successes.SequenceEqual([2]) && model.ShowList && model.Status == Localizer.Format("GroupIncluded", 2, 3), "Completed updates and mirror did not produce one batch success");
         Require(main.Pairs.Count == 3 && main.Pairs[0].Included && !main.Pairs[1].Included, "Persisted checks did not reach UI rows");
         order.Clear();
         model.RunPair = (row, _) => { order.Add(row.Pair.Id); model.RequestStop(); return Task.FromResult(true); };

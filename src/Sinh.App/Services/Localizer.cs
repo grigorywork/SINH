@@ -58,7 +58,6 @@ internal sealed class Localizer : INotifyPropertyChanged
             "SyncSelection" => english ? "Sync selected ({0})" : "Синхронизировать ({0})",
             "TrayWriting" => english ? "SITHI writing · {0} files · {1} waiting pairs" : "Запись SITHI · файлов {0} · пар в очереди {1}",
             "TrayQueue" => english ? "SITHI working · {0} waiting pairs" : "SITHI работает · пар в очереди {0}",
-            "SyncCompleted" => english ? "Synchronization completed · {0} operations." : "Синхронизация завершена · {0} операций.",
             "SynchronizedPairs" => english ? "Profiles synchronized: {0}" : "Синхронизировано пар: {0}",
             "BulkUsbEnabled" => english ? "USB connection sync enabled. Profiles changed — {0}." : "Запуск при подключении USB включён. Обновлено пар — {0}.",
             "BulkUsbDisabled" => english ? "USB connection sync disabled. Profiles changed — {0}." : "Запуск при подключении USB выключен. Обновлено пар — {0}.",

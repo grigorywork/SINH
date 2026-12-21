@@ -49,7 +49,8 @@ public sealed partial class SettingsWindow
             var radio = new RadioButton { Content = label, GroupName = group, IsChecked = store.Current.CloseBehavior == value, Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8) };
             radio.Checked += (_, _) => Save(s => s with { CloseBehavior = value }); panel.Children.Add(radio);
         }
-        Toggle("Уведомления об успешной синхронизации", store.Current.NotifySuccess, v => Save(s => s with { NotifySuccess = v }));
+        Toggle("Уведомлять об успехе", store.Current.NotifySuccess, v => Save(s => s with { NotifySuccess = v }));
+        Toggle("Экран итогов", store.Current.ShowSyncSummary, v => Save(s => s with { ShowSyncSummary = v }));
         Toggle("Уведомления об ошибках", store.Current.NotifyError, v => Save(s => s with { NotifyError = v }));
         Toggle("Уведомления о конфликтах", store.Current.NotifyConflict, v => Save(s => s with { NotifyConflict = v }));
         return panel;

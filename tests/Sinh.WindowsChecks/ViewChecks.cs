@@ -106,14 +106,52 @@ internal static class ViewChecks
                 model.RecordTransfer(pair, DateTimeOffset.UtcNow, 4, 2, 0);
                 return Task.FromResult(true);
             };
+            var panel = (ContentControl)owner.FindName("ResultPanel");
+            var list = (ListBox)owner.FindName("PairsList");
+            var selected = list.SelectedItem;
             await model.RunSelectionAsync();
             await Layout(owner);
-            Check(((FrameworkElement)owner.FindName("ResultPanel")).IsVisible && model.AddedFiles == 12 && model.UpdatedFiles == 6, "Missing completion view");
+            Check(list.IsVisible && ReferenceEquals(list.SelectedItem, selected) && !panel.IsVisible && panel.Content == null &&
+                model.Receipts.Count == 0 && model.AddedFiles == 0 && model.Status == Localizer.Format("GroupIncluded", 3, 3),
+                "Default completion replaced the list or retained a summary");
+            Program.Capture(owner, "tray-only-ru");
+
+            async Task ToggleSummary(bool enable)
+            {
+                var settings = new SettingsWindow(store) { Owner = owner };
+                settings.Show();
+                await Layout(settings);
+                var section = Program.Children<Expander>(settings).Single(e => Equals(e.Header, "Дополнительно"));
+                section.IsExpanded = true;
+                await Layout(settings);
+                var toggle = Program.Children<CheckBox>(section).Single(box => Equals(box.Content, "Экран итогов"));
+                Check(toggle.IsChecked == !enable, "Summary setting did not persist");
+                toggle.BringIntoView();
+                await Layout(settings);
+                if (enable) Program.Capture(settings, "summary-setting-ru");
+                toggle.IsChecked = enable;
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await store.FlushAsync();
+                await Layout(settings);
+                Check(store.Current.ShowSyncSummary == enable && store.Current.NotifySuccess,
+                    "Changing the summary affected tray notifications");
+                settings.Close();
+                await Layout(owner);
+            }
+
+            await ToggleSummary(true);
+            await model.RunSelectionAsync();
+            await Layout(owner);
+            Check(panel.IsVisible && model.AddedFiles == 12 && model.UpdatedFiles == 6, "Missing optional completion view");
             Program.Capture(owner, "batch-ru");
-            var panel = (ContentControl)owner.FindName("ResultPanel");
             Program.Children<Button>(panel).Single(b => Equals(b.Content, "К списку пар")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Layout(owner);
             Check(!model.HasResult && panel.Content == null && model.ShowList, "Return did not release result content");
+            await model.RunSelectionAsync();
+            await Layout(owner);
+            await ToggleSummary(false);
+            Check(list.IsVisible && !model.HasResult && panel.Content == null && model.Receipts.Count == 0,
+                "Disabling the open summary did not restore the list");
             model.RunPair = (_, _) => Task.FromResult(false);
             await model.RunSelectionAsync();
             Check(!model.HasResult && model.Receipts.Count == 0 && model.ShowList, "Failed selection displayed success");
@@ -122,6 +160,6 @@ internal static class ViewChecks
         await store.UpdateAsync(s => s with { Pairs = [], GroupPairs = true, Appearance = original });
         await Layout(owner);
         Check(model.Status == Localizer.T("Создайте пару папок. Новые пары запускаются вручную."), "Removing all pairs left stale guidance");
-        Console.WriteLine("PASS first run, source swap, grouped safety, USB direction, 125/150/200 layout transforms and batch results");
+        Console.WriteLine("PASS first run, source swap, grouped safety, USB direction, 125/150/200 layout transforms, tray-only default and optional summary");
     }
 }

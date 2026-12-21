@@ -283,7 +283,7 @@ internal static class BackgroundChecks
         var pair = new FolderPair { Source = source, Destination = destination, WatchChanges = true };
         var request = new SyncRequest(pair.Id, PathRules.StableRoot(source), PathRules.StableRoot(destination));
         using var store = new SettingsStore(Path.Combine(fixture.FullName, "settings.json"));
-        await store.UpdateAsync(settings => settings with { Pairs = [pair with { ApprovedRoots = SyncPlanner.Fingerprint(request) }] });
+        await store.UpdateAsync(settings => settings with { ShowSyncSummary = true, Pairs = [pair with { ApprovedRoots = SyncPlanner.Fingerprint(request) }] });
         using var model = new MainViewModel(store);
         using var coordinator = new SyncCoordinator(model, state);
 
@@ -295,7 +295,7 @@ internal static class BackgroundChecks
                 "A real locked-file error did not reach the scheduler as a failed outcome");
         }
         Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == SyncRunResult.Completed &&
-            await File.ReadAllTextAsync(Path.Combine(destination, "report.xlsx")) == "last saved version",
+            model.ShowList && model.Receipts.Count == 0 && await File.ReadAllTextAsync(Path.Combine(destination, "report.xlsx")) == "last saved version",
             "Automatic synchronization did not recover after releasing the exclusive Windows file handle");
         await store.UpdateAsync(settings => settings with { Pairs = [settings.Pairs.Single() with { ApprovedRoots = "old approval" }] });
         Require(await coordinator.RunAutomaticAsync(store.Current.Pairs.Single()) == SyncRunResult.Skipped,

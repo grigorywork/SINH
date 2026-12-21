@@ -28,7 +28,7 @@ internal static class ManualPlanChecks
         var obsolete = Path.Combine(mirror.Destination, "obsolete.txt");
         await File.WriteAllTextAsync(obsolete, "previous version");
         using var store = new SettingsStore(Path.Combine(root, "settings.json"));
-        await store.UpdateAsync(s => s with { Pairs = [updates, mirror] });
+        await store.UpdateAsync(s => s with { Pairs = [updates, mirror], ShowSyncSummary = true });
         using var model = new MainViewModel(store);
         using var coordinator = new SyncCoordinator(model, new StateStore(Path.Combine(root, "data")));
 
@@ -58,7 +58,7 @@ internal static class ManualPlanChecks
             var copied = Path.Combine(updates.Destination, "report.txt");
             Require(dialogs == 0 && await File.ReadAllTextAsync(copied) == "updates" &&
                 await File.ReadAllTextAsync(Path.Combine(mirror.Destination, "report.txt")) == "mirror" &&
-                !File.Exists(obsolete) && model.Status == Localizer.T("Всё синхронизировано"),
+                !File.Exists(obsolete) && model.Status == Localizer.Format("GroupIncluded", 2, 2),
                 "Selected update and mirror pairs did not finish without a confirmation");
 
             await File.WriteAllTextAsync(Path.Combine(updates.Source, "report.txt"), "updated contents");

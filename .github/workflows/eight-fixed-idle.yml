@@ -1,0 +1,72 @@
+name: SITHI comparison of native window and tray at idle
+on:
+  push:
+    branches: [audit/sithi-eight-fixed-idle]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 16f4614562b9403c5af4e72183e1479e1eb58d91
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8cb3d46d0e03afae3d9b8b0d657fb31178bf6f5b
+          path: after
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: after/global.json
+      - name: Compare release builds on the same runner
+        shell: pwsh
+        run: |
+          $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SINH'
+          if (Test-Path $data) { throw 'Expected a disposable Windows profile.' }
+          foreach ($dir in 'before','after') {
+            Push-Location $dir
+            dotnet restore SINH.sln --locked-mode
+            if ($LASTEXITCODE) { throw 'Restore failed.' }
+            dotnet build src/Sinh.App -c Release --no-restore -warnaserror
+            if ($LASTEXITCODE) { throw 'Build failed.' }
+            Pop-Location
+          }
+          $rows = foreach ($case in 'before-window','after-window','after-tray','before-tray','after-window','before-window','before-tray','after-tray') {
+            $dir, $mode = $case.Split('-')
+            $exe = (Resolve-Path "$dir/src/Sinh.App/bin/Release/net10.0-windows/win-x64/SITHI.exe").Path
+            $app = if ($mode -eq 'tray') { Start-Process $exe '--background' -PassThru } else { Start-Process $exe -PassThru }
+            try {
+              Start-Sleep -Seconds 10
+              $app.Refresh()
+              if ($app.HasExited -or ($mode -eq 'window' -and $app.MainWindowTitle -ne 'SITHI')) { throw 'SITHI failed to start.' }
+              $cpu = $app.TotalProcessorTime.TotalMilliseconds
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              for ($index = 1; $index -le 6; $index++) {
+                Start-Sleep -Seconds 5
+                $app.Refresh()
+                if ($app.HasExited) { throw 'SITHI exited unexpectedly.' }
+                [ordered]@{
+                  Case = $case
+                  Pid = $app.Id
+                  Sample = $index
+                  ElapsedSeconds = $clock.Elapsed.TotalSeconds
+                  CpuMilliseconds = $app.TotalProcessorTime.TotalMilliseconds - $cpu
+                  WorkingSet = $app.WorkingSet64
+                  PrivateBytes = $app.PrivateMemorySize64
+                  Handles = $app.HandleCount
+                }
+              }
+            } finally {
+              if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+              $app.Dispose()
+            }
+          }
+          $rows | ConvertTo-Json | Tee-Object -FilePath idle.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sithi-eight-fixed-idle
+          path: idle.json

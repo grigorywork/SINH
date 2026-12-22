@@ -10,7 +10,13 @@ public partial class MainWindow : Window
     internal MainWindow(MainViewModel model, WindowsPower? power)
     {
         InitializeComponent(); DataContext = model; coordinator = new SyncCoordinator(model);
-        LayoutUpdated += FitListViewport;
+        LayoutViewport.ScrollChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, LayoutViewport) &&
+                (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0)) FitListViewport();
+        };
+        PairsFrame.SizeChanged += (_, _) => FitListViewport();
+        Loaded += (_, _) => FitListViewport();
         scheduler = new BackgroundScheduler(model.Store, pair => Dispatcher.InvokeAsync(() => coordinator.RunAutomaticAsync(pair)).Task.Unwrap(), () => model.Busy || model.BatchActive || model.DialogOpen, power: power);
         Closing += async (_, e) =>
         {
@@ -24,12 +30,12 @@ public partial class MainWindow : Window
             try { await model.Store.FlushAsync(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             waitingToClose = false; Close();
         };
-        Closed += (_, _) => { LayoutUpdated -= FitListViewport; scheduler.Dispose(); coordinator.Dispose(); model.Dispose(); };
+        Closed += (_, _) => { scheduler.Dispose(); coordinator.Dispose(); model.Dispose(); };
     }
     internal void RequestDeviceProbe(bool arrived) => scheduler.RequestDeviceProbe(arrived);
-    private void FitListViewport(object? sender, EventArgs args)
+    private void FitListViewport()
     {
-        if (!IsLoaded || LayoutViewport.ViewportHeight <= 0) return;
+        if (!IsLoaded || !PairsFrame.IsVisible || LayoutViewport.ViewportHeight <= 0) return;
         var surrounding = MainGrid.DesiredSize.Height - PairsList.DesiredSize.Height;
         var height = Math.Max(160, Math.Floor(LayoutViewport.ViewportHeight - surrounding - 1));
         if (Math.Abs(PairsList.Height - height) > 1) PairsList.Height = height;

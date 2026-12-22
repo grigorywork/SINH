@@ -27,10 +27,19 @@
           <TextBlock DockPanel.Dock="Right" Text="{Binding ModeCaption}" Foreground="{DynamicResource Muted}" Margin="8,0,0,0"/>
           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <DockPanel Margin="0,3,0,0">
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Sizes}" Foreground="{DynamicResource Muted}" Margin="8,0,0,0"/>
-          <TextBlock Text="{Binding InlinePaths}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
-        </DockPanel>
+        <Grid Margin="0,3,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding SourceLabel}" ToolTip="{Binding SourcePath}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Grid.Column="1" Text="{Binding Arrow}" Foreground="{DynamicResource FocusOutline}" Margin="8,0" FontWeight="Bold"/>
+          <TextBlock Grid.Column="2" Text="{Binding DestinationLabel}" ToolTip="{Binding DestinationPath}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+        <TextBlock Text="{Binding Sizes}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+              <Style.Triggers><DataTrigger Binding="{Binding Sizes}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
       </StackPanel>
       <StackPanel Grid.Column="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding Status}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>

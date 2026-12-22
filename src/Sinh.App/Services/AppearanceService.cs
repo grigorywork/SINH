@@ -128,6 +128,10 @@ internal sealed class AppearanceService : IDisposable
         app.Resources["Line"] = highContrast ? SystemColors.WindowTextBrush : Brush(line);
         app.Resources["SelectionSurface"] = highContrast ? SystemColors.WindowBrush : Brush(selection);
         app.Resources["Accent"] = Frozen(new SolidColorBrush(accent));
+        app.Resources["WarningInk"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#FFCA79" : "#834100");
+        app.Resources["SuccessInk"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#76E3C0" : "#075E47");
+        app.Resources["ActionFill"] = highContrast ? SystemColors.HighlightBrush : Brush(dark ? "#57DDFC" : "#006782");
+        app.Resources["ActionInk"] = highContrast ? SystemColors.HighlightTextBrush : Brush(dark ? "#071D2B" : "#FFFFFF");
         app.Resources["FocusOutline"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#B1D7FF" : "#274874");
         app.Resources["AppFontFamily"] = FontCatalog.Resolve(a.Font);
         app.Resources["AppFontSize"] = 14 * a.Scale;

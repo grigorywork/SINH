@@ -29,7 +29,7 @@ internal static class SelectionChecks
         };
         await model.RunSelectionAsync();
         Require(order.SequenceEqual(new[] { selected[0].Id, selected[2].Id }) && !model.BatchActive, "Checked profiles were skipped or unchecked profiles ran");
-        Require(successes.SequenceEqual([2]) && model.Status == Localizer.T("Всё синхронизировано"), "Completed updates and mirror did not produce one batch success");
+        Require(successes.SequenceEqual([2]) && model.ShowList && model.Status == Localizer.Format("GroupIncluded", 2, 3), "Completed updates and mirror did not produce one batch success");
         Require(main.Pairs.Count == 3 && main.Pairs[0].Included && !main.Pairs[1].Included, "Persisted checks did not reach UI rows");
         order.Clear();
         model.RunPair = (row, _) => { order.Add(row.Pair.Id); model.RequestStop(); return Task.FromResult(true); };
@@ -44,11 +44,11 @@ internal static class SelectionChecks
         var resolved = WindowsVolumes.Resolve(profile, new Dictionary<Guid, string> { [drive] = root });
         Require(resolved?.Source == System.IO.Path.Combine(root, "Флешка") && resolved.Destination == profile.Destination, "USB source did not follow volume identity");
         Require(WindowsVolumes.Resolve(profile, new Dictionary<Guid, string>()) == null, "Disconnected USB source was treated as available");
-        var fromUsb = new DirectionWindow(resolved!.Source, resolved.Destination) { Owner = owner };
+        var fromUsb = new DirectionWindow(resolved!.Source, resolved.Destination, UsbSide.Source) { Owner = owner };
         fromUsb.Show();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(Program.Children<TextBlock>(fromUsb).Any(text => text.Text == resolved.Source) &&
-            Program.Children<Button>(fromUsb).Any(button => Equals(button.Content, Localizer.T("Копировать из A · A → B"))),
+            Program.Children<Button>(fromUsb).Any(button => System.Windows.Automation.AutomationProperties.GetName(button) == Localizer.T("С флешки на компьютер") && System.Windows.Automation.AutomationProperties.GetHelpText(button) == resolved.Source + " → " + resolved.Destination),
             "The direction dialog did not identify the remapped USB source");
         fromUsb.Close();
         var sourceA = System.IO.Path.Combine(directory, "Исходная Я" + new string('x', 100));

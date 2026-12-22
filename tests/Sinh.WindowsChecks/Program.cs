@@ -147,6 +147,14 @@ internal static class Program
         var surfaceBeforeLanguage = app.Resources["Surface"];
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Language = "en" } }); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(ReferenceEquals(surfaceBeforeLanguage, app.Resources["Surface"]), "Changing language rebuilt the visual palette");
+        Require(((FrameworkElement)window.FindName("Welcome")).IsVisible && !animatedList.IsVisible,
+            "An empty profile did not show the first-run panel");
+        Require(Children<Button>((DependencyObject)window.FindName("Welcome")).Single().Command == model.Add,
+            "First-run action does not open the pair editor");
+        await store.UpdateAsync(s => s with { Pairs = [new FolderPair { Paused = true, Source = directory, Destination = directory + "-unused" }] });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(!((FrameworkElement)window.FindName("Welcome")).IsVisible && animatedList.IsVisible,
+            "A paused pair was confused with an empty list");
         var compare = Children<Button>(window).Single(b => AutomationProperties.GetName(b) == "Compare");
         Require(compare.Content is PackIcon { Kind: PackIconKind.Compare } && compare.ToolTip?.ToString() == "Compare" &&
             new ButtonAutomationPeer(compare).GetName() == "Compare" && compare.Focusable && compare.MinHeight >= 40 && compare.MinWidth >= 40,
@@ -182,6 +190,7 @@ internal static class Program
             Require(family.GetTypefaces().Any(t => t.TryGetGlyphTypeface(out var glyph) && glyph.CharacterToGlyphMap.ContainsKey('Я') && glyph.CharacterToGlyphMap.ContainsKey('A')), "Embedded font lacks Cyrillic/Latin: " + font.Name);
         }
         Console.WriteLine("PASS ten embedded font families contain Cyrillic and Latin glyphs");
+        await ViewChecks.RunAsync(store, model, window, directory);
         await SelectionChecks.RunAsync(store, model, window, directory);
         await FailureChecks.RunAsync(model, directory);
         await HistoryChecks.RunAsync(store, window, directory);

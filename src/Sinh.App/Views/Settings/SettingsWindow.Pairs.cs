@@ -33,9 +33,13 @@ public sealed partial class SettingsWindow
     private UIElement PairsPanel()
     {
         var panel = new StackPanel(); var picker = PairPicker(panel);
-        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var actions = new PairActionsPanel { Margin = new Thickness(0, 8, 0, 0) };
         panel.Children.Add(actions);
-        var add = new Button { Content = "Добавить папки…" }; var edit = new Button { Content = "Изменить" }; var remove = new Button { Content = "Удалить пару" };
+        var add = ActionContent.Button("Добавить", PackIconKind.FolderPlusOutline);
+        var edit = ActionContent.Button("Изменить", PackIconKind.PencilOutline);
+        var remove = ActionContent.Button("Удалить пару", PackIconKind.DeleteOutline);
+        remove.SetResourceReference(ForegroundProperty, "Ink");
+        remove.SetResourceReference(BorderBrushProperty, "Line");
         var bulk = new Button
         {
             Content = new PackIcon { Kind = PackIconKind.DotsHorizontal, Width = 22, Height = 22 },

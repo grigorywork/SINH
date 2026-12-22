@@ -30,6 +30,13 @@
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
       </Style>
+      <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{DynamicResource ActionFill}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ActionFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource ActionInk}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="16,8"/>
+      </Style>
       <Style TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
         <Setter Property="MinHeight" Value="40"/>
         <Setter Property="Padding" Value="10"/>
@@ -60,6 +67,30 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
+      </Style>
+      <!-- Avoid scaling the contents of settings through zero on every expand.
+           Keep the Material header and reveal only the opacity of the new content. -->
+      <Style x:Key="SettingsSection" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Expander">
+              <Border CornerRadius="8" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                <DockPanel>
+                  <ToggleButton DockPanel.Dock="Top" x:Name="HeaderSite" Content="{TemplateBinding Header}"
+                                Style="{DynamicResource MaterialDesignHorizontalHeaderStyle}"
+                                Foreground="{TemplateBinding Foreground}" Cursor="Hand" Focusable="False"
+                                IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
+                  <ContentPresenter x:Name="PART_Content" Visibility="Collapsed" Margin="{TemplateBinding Padding}"/>
+                </DockPanel>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsExpanded" Value="True">
+                  <Setter TargetName="PART_Content" Property="Visibility" Value="Visible"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
       </Style>
       <Style TargetType="TextBlock" BasedOn="{StaticResource MaterialDesignBodyMediumTextBlock}">
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>

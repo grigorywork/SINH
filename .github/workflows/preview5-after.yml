@@ -1,0 +1,52 @@
+name: SITHI preview.5 three-hour regression
+on:
+  push:
+    branches: [audit/sithi-preview5-after]
+permissions:
+  contents: read
+concurrency:
+  group: sithi-preview5-after
+  cancel-in-progress: false
+env:
+  AUDIT_SOURCE: 68b6861580816a3dd39a2dffc81c72926b5b2ba2
+jobs:
+  regression:
+    runs-on: windows-2025
+    timeout-minutes: 215
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.AUDIT_SOURCE }}
+          path: sithi-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: sithi-source/global.json
+      - name: Check Windows and run regression for 10800 seconds under load
+        shell: pwsh
+        run: ./scripts/Invoke-PressureAudit.ps1 -Source ./sithi-source -Output ./artifacts/regression -Seconds 10800 -Seed 152000000
+      - name: Verify full interval, sustained pressure and twelve WPF runs
+        shell: pwsh
+        run: |
+          python ./scripts/Verify-Pressure.py ./artifacts/regression --seconds 10800 --source $env:AUDIT_SOURCE |
+            Tee-Object -FilePath ./artifacts/regression/verified.json
+          if ($LASTEXITCODE) { throw 'Pressure verification failed.' }
+          $checks = Get-Content -Raw ./artifacts/regression/wpf-audit.json | ConvertFrom-Json
+          if ($checks.Count -lt 12) { throw 'Less than twelve WPF checks.' }
+          foreach ($check in $checks) {
+            $lines = Get-Content "./artifacts/regression/$($check.Log)"
+            if (!($lines -match 'tray-only default and optional summary')) { throw 'Missing tray test.' }
+            if (!($lines -match 'transfer preparation counts mixed operations')) { throw 'Missing transfer preparation test.' }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sithi-preview5-after
+          path: |
+            artifacts/regression
+            sithi-source/artifacts/windows-validation
+            sithi-source/artifacts/windows-ui
+          if-no-files-found: error

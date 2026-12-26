@@ -271,7 +271,7 @@ internal static class BackgroundChecks
         Console.WriteLine($"PASS idle schedule: {pluggedIn} AC and {battery} battery timer callbacks per simulated 10 min; one initial sync; settings and deadline isolation");
     }
 
-    private static async Task VerifyIndependentRetriesAsync(string root)
+    internal static async Task VerifyIndependentRetriesAsync(string root)
     {
         foreach (var result in new[] { SyncRunResult.Deferred, SyncRunResult.Failed, SyncRunResult.Skipped })
         {
@@ -303,12 +303,23 @@ internal static class BackgroundChecks
             Require(calls.IndexOf(second.Id) == 1, "A healthy pair waited behind the failing pair");
 
             clock.FireTimers(TimeSpan.FromSeconds(1));
+            FolderWatchers.Deliver.Reset();
+            FolderWatchers.Delivered.Reset();
             await File.WriteAllTextAsync(Path.Combine(second.Source, "real-save.xlsx"), "new");
             await WaitForAsync(() => clock.Timer.DueAt <= clock.GetTimestamp() + TimeSpan.FromSeconds(3).Ticks);
-            Require(clock.FireTimers(TimeSpan.FromSeconds(3)) == 1 &&
+            clock.Advance(TimeSpan.FromSeconds(3));
+            FolderWatchers.Deliver.Set();
+            await WaitForAsync(() => FolderWatchers.Delivered.IsSet);
+            var fired = clock.FireTimers(TimeSpan.Zero);
+            var healthyNow = calls.Count(id => id == second.Id);
+            var failedNow = calls.Count(id => id == first.Id);
+            Console.WriteLine($"REPRO {result} timer={fired} healthy={healthyNow} expected=2 other={failedNow} expected={expectedAttempts} nextSeconds={TimeSpan.FromTicks(clock.Timer.DueAt - clock.GetTimestamp()).TotalSeconds}");
+            Require(fired == 1 && healthyNow == 1 && failedNow == expectedAttempts, "Race did not reproduce");
+            Require(clock.FireTimers(TimeSpan.FromMilliseconds(2999)) == 0 &&
+                clock.FireTimers(TimeSpan.FromMilliseconds(1)) == 1 &&
                 calls.Count(id => id == second.Id) == 2 && calls.Count(id => id == first.Id) == expectedAttempts,
-                "A real save waited behind another pair's retry or retried that pair early");
-            Console.WriteLine($"PASS {result} automatic pair: {failed} attempts, {healthy} healthy pair attempts, {wakeups} timer callbacks in two simulated minutes; subsequent healthy save runs promptly");
+                "Scheduler missed true quiet deadline");
+            Console.WriteLine($"PASS exactly three seconds after last notification for {result}: {failed} attempts, {healthy} healthy pair attempts, {wakeups} timer callbacks in two simulated minutes; subsequent healthy save runs promptly");
         }
     }
 

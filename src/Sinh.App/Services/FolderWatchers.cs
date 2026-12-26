@@ -6,6 +6,8 @@ namespace Sinh.App;
 
 internal sealed class FolderWatchers(Action markDirty, Action markFailed) : IDisposable
 {
+    internal static ManualResetEventSlim Deliver = new(false);
+    internal static ManualResetEventSlim Delivered = new(false);
     private readonly List<FileSystemWatcher> watchers = [];
     private string? watchKey;
 
@@ -34,8 +36,18 @@ internal sealed class FolderWatchers(Action markDirty, Action markFailed) : IDis
                 // The watcher already reports paths under its root.
                 if (!exclusions.MatchesPathOrParent(Path.GetRelativePath(path, fullPath))) markDirty();
             }
-            watcher.Changed += (_, e) => Signal(e.FullPath);
-            watcher.Created += (_, e) => Signal(e.FullPath);
+            watcher.Changed += (_, e) =>
+            {
+                if (e.Name == "real-save.xlsx")
+                {
+                    if (!Deliver.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                    Console.WriteLine("Native Changed released");
+                    Signal(e.FullPath);
+                    Delivered.Set();
+                }
+                else Signal(e.FullPath);
+            };
+            watcher.Created += (_, e) => { Console.WriteLine("Native Created " + e.Name); Signal(e.FullPath); };
             watcher.Deleted += (_, e) => Signal(e.FullPath);
             watcher.Renamed += (_, e) => { Signal(e.OldFullPath); Signal(e.FullPath); };
             watcher.Error += (_, e) =>

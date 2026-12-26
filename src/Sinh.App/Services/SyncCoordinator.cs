@@ -129,27 +129,34 @@ internal sealed class SyncCoordinator : IDisposable
             pair.Status = "Копирование…";
             var settings = model.Store.Current;
             Func<bool> mounted = () => WindowsVolumes.ContextMatches(resolved);
-            var limits = await Task.Run(() => plan.Operations.Select(o => o.Root).Distinct(StringComparer.OrdinalIgnoreCase).Select(WindowsVolumes.GetLimits).ToArray());
-            var maxBytes = limits.Length > 0 ? limits.Min(l => l.MaxFileBytes) : long.MaxValue; var maxName = limits.Length > 0 ? limits.Min(l => l.MaxComponentLength) : int.MaxValue;
+            var preparation = await Task.Run(() =>
+                TransferPreparation.Analyze(plan.Operations, WindowsVolumes.GetLimits, cts.Token), cts.Token);
             var archive = settings.ArchiveSmallFiles ? new ArchiveTransferOptions(settings.ArchiveMinimumFiles, settings.ArchiveMinimumMiB * 1048576L) : null;
             var options = new ExecutionOptions(resolved.History, settings.HistoryLimitMiB * 1048576, settings.SpeedLimitMiB,
-                mounted, maxBytes, maxName, limits.Any(l => l.ReadOnly), archive)
+                mounted, preparation.MaxFileBytes, preparation.MaxComponentLength, preparation.ReadOnly, archive)
             {
                 ReverseBaseline = reversed,
                 HistoryRetentionDays = settings.HistoryRetentionDays,
                 HistoryCapacityProgress = new Progress<HistoryCapacity>(ReportHistoryCapacity)
             };
-            var counts = model.TrackTransfer(plan.Operations);
-            var state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, options, progress, cts.Token));
-            model.TrackTransfer([]);
+            ConfirmedState state;
+            try
+            {
+                model.BeginTransfer(plan.Operations.Count, preparation.Copies);
+                state = await Task.Run(() => new SyncExecutor(stateStore).ApplyAsync(plan, options, progress, cts.Token));
+            }
+            finally
+            {
+                model.EndTransfer();
+            }
             await model.Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == request.PairId ? p with { LastSuccess = state.ConfirmedAt, ApprovedRoots = fingerprint } : p).ToArray() });
             try
             {
                 if (plan.Operations.Count > 0) await Task.Run(async () =>
                 {
-                    if (counts.Added + counts.Updated > 0)
+                    if (preparation.Copies > 0)
                         await stateStore.SaveTransferAsync(request.PairId, TransferReport.FromPlan(plan, state.ConfirmedAt, reversed));
-                    if (request.Mode == SyncMode.Mirror && state.RunId is { } id && plan.Operations.Any(o => o.Before is { Directory: false }))
+                    if (request.Mode == SyncMode.Mirror && state.RunId is { } id && preparation.HasPreviousFiles)
                         await stateStore.SaveMirrorAsync(request.PairId, new(id, state.ConfirmedAt));
                 });
             }
@@ -157,7 +164,7 @@ internal sealed class SyncCoordinator : IDisposable
             {
                 ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.T("Отчёт запуска сохранить не удалось.") + " " + ex.Message, "error");
             }
-            if (!automatic) model.RecordTransfer(pair, state.ConfirmedAt, counts.Added, counts.Updated, counts.Deleted);
+            if (!automatic) model.RecordTransfer(pair, state.ConfirmedAt, preparation.Added, preparation.Updated, preparation.Deleted);
             model.ResetSelectionStatus();
             pair.Status = "Готово";
             if (automatic && plan.Operations.Count > 0)
@@ -179,7 +186,6 @@ internal sealed class SyncCoordinator : IDisposable
         }
         finally
         {
-            if (model.WritingFiles) model.TrackTransfer([]);
             cancellation = null; model.ActivePairId = null; model.Busy = false; completion.TrySetResult();
         }
         return SyncRunResult.Failed;

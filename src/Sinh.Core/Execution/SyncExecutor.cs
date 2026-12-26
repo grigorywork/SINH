@@ -64,6 +64,7 @@ public sealed class SyncExecutor
             if (payloads.Staged) await VerifyTreesAsync(plan, progress, token).ConfigureAwait(false);
             if (transfer.Next != null) await PreparePackageAsync().ConfigureAwait(false);
             var lastProgress = Environment.TickCount64;
+            var completedCopies = 0;
             foreach (var operation in plan.Operations)
             {
                 token.ThrowIfCancellationRequested(); PathRules.Root(request.Source); PathRules.Root(request.Destination);
@@ -135,9 +136,11 @@ public sealed class SyncExecutor
                 else Directory.CreateDirectory(target);
                 journal = journal with { Completed = journal.Completed + 1, TemporaryPath = null, TemporaryOwned = false };
                 await StateStore.AtomicJsonAsync(journalPath, journal, token).ConfigureAwait(false);
+                if (operation.Kind == OperationKind.CopyFile) completedCopies++;
                 if (journal.Completed == 1 || journal.Completed == journal.Total || Environment.TickCount64 - lastProgress >= 100)
                 {
-                    progress?.Report(new("Применение", operation.RelativePath, journal.Completed, journal.Total));
+                    progress?.Report(new("Применение", operation.RelativePath, journal.Completed, journal.Total)
+                    { CompletedCopies = completedCopies });
                     lastProgress = Environment.TickCount64;
                 }
             }

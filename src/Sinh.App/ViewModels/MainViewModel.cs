@@ -23,11 +23,6 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public Func<PairViewModel, bool, Task<bool>>? RunPair { get; set; }
     public Action? CancelRun { get; set; }
     internal event Action<int>? SelectionSynchronized;
-    internal event Action? ActivityChanged;
-    private IReadOnlyList<Operation> transferOperations = [];
-    private int appliedOperations;
-    internal bool WritingFiles => transferOperations.Count != 0;
-    internal int PendingFiles { get; private set; }
     internal int PendingPairs { get; private set; }
     private bool batchActive, stopBatch;
     private TaskCompletionSource? batchCompletion;
@@ -65,53 +60,6 @@ public sealed partial class MainViewModel : Observable, IDisposable
         else Raise(nameof(Status));
     }
     public void SetError(Exception value, string? details = null) { error = value; ErrorDetails = details ?? value.ToString(); RefreshError(); }
-    private Sinh.Core.SyncProgress progress = new("", "");
-    public double ProgressValue => progress.Total > 0 ? Math.Clamp(progress.Completed * 100d / progress.Total, 0, 100) : 0;
-    public bool ProgressIndeterminate => progress.Total <= 0 && WindowMotion.Enabled;
-    public bool SavingEnergy => WindowMotion.ConserveEnergy;
-    internal void RefreshMotion()
-    {
-        Raise(nameof(ProgressIndeterminate));
-        Raise(nameof(SavingEnergy));
-    }
-    public string ProgressInfo => progress.Stage == "Применение" ? Localizer.Format("ProgressOperations", progress.Completed, progress.Total) : progress.Total > 0 ? Localizer.Format("ProgressBytes", progress.Completed / 1048576d, progress.Total / 1048576d) : Localizer.Format("ProgressScan", progress.Completed / 1048576d);
-    public void ReportProgress(SyncProgress value)
-    {
-        var previous = progress;
-        progress = value;
-        if (value.Stage == "Применение" && WritingFiles)
-        {
-            var oldCount = PendingFiles;
-            var completed = (int)Math.Clamp(value.Completed, 0, transferOperations.Count);
-            while (appliedOperations < completed)
-                if (transferOperations[appliedOperations++].Kind == OperationKind.CopyFile) PendingFiles--;
-            if (PendingFiles != oldCount) ActivityChanged?.Invoke();
-        }
-        if (previous.Stage != value.Stage || previous.Path != value.Path || status != "StagePath" || HasError)
-            SetStatus("StagePath", value.Stage, value.Path);
-        if (previous.Total != value.Total || previous.Completed != value.Completed) Raise(nameof(ProgressValue));
-        if ((previous.Total <= 0) != (value.Total <= 0)) Raise(nameof(ProgressIndeterminate));
-        if (previous != value) Raise(nameof(ProgressInfo));
-    }
-
-    internal (int Added, int Updated, int Deleted) TrackTransfer(IReadOnlyList<Operation> operations)
-    {
-        transferOperations = operations;
-        appliedOperations = 0;
-        int added = 0, updated = 0, deleted = 0;
-        foreach (var operation in operations)
-        {
-            if (operation.Kind == OperationKind.CopyFile)
-            {
-                if (operation.Before == null) added++;
-                else updated++;
-            }
-            else if (operation.Kind is OperationKind.DeleteDirectory or OperationKind.DeleteFile) deleted++;
-        }
-        PendingFiles = added + updated;
-        ActivityChanged?.Invoke();
-        return (added, updated, deleted);
-    }
     public MainViewModel(SettingsStore store)
     {
         Store = store;

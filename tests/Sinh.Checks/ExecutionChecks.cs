@@ -8,6 +8,25 @@ internal static class ExecutionChecks
         {
             var root = Path.Combine(temp, Guid.NewGuid().ToString("N")); var a = Path.Combine(root, "A"); var b = Path.Combine(root, "B"); var data = Path.Combine(root, "data"); Directory.CreateDirectory(a); Directory.CreateDirectory(b); return (a, b, data);
         }
+        await check("mixed mirror progress counts only committed copies across throttled reports", async () =>
+        {
+            var (a, b, data) = Roots();
+            Directory.CreateDirectory(Path.Combine(a, "empty"));
+            await File.WriteAllTextAsync(Path.Combine(a, "update"), "new revision");
+            await File.WriteAllTextAsync(Path.Combine(b, "update"), "old");
+            await File.WriteAllTextAsync(Path.Combine(b, "extra"), "remove");
+            await File.WriteAllTextAsync(Path.Combine(a, "add"), "new");
+            var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b, SyncMode.Mirror, true));
+            var reports = new List<SyncProgress>();
+            await new SyncExecutor(new(data)).ApplyAsync(plan, progress: new CallbackProgress<SyncProgress>(reports.Add));
+            var applied = reports.Where(p => p.Stage == "Применение").ToList();
+            require(applied.First().Completed == 1 && applied.Last().Completed == plan.Operations.Count &&
+                applied.Last().CompletedCopies == 2, "Missing first or last copy count");
+            foreach (var report in applied)
+                require(report.CompletedCopies == plan.Operations.Take((int)report.Completed).Count(o => o.Kind == OperationKind.CopyFile),
+                    "A directory or deletion affected the copy count");
+            require(reports.All(p => p.Stage == "Применение" || p.CompletedCopies == null), "Byte reports included file counts");
+        });
         await check("verified copy; empty dirs; history restore; idempotent repeat", async () =>
         {
             var (a, b, data) = Roots(); Directory.CreateDirectory(Path.Combine(a, "empty")); await File.WriteAllTextAsync(Path.Combine(a, "🌊.txt"), "new"); await File.WriteAllTextAsync(Path.Combine(b, "🌊.txt"), "old"); await File.WriteAllTextAsync(Path.Combine(b, "extra.txt"), "keep");

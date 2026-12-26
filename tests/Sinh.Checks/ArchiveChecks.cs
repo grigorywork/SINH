@@ -37,14 +37,18 @@ internal static class ArchiveChecks
             require(plan.SourceBytes == 300L * payload.Length + 2 * 1024 * 1024 &&
                 plan.DestinationBytes == "previous revision".Length + "removed by mirror".Length, "Pair size includes excluded files");
             var observed = false;
+            int? completedCopies = null;
             var progress = new InlineProgress(p =>
             {
-                if (observed || p.Stage != "Применение") return;
+                if (p.Stage != "Применение") return;
+                completedCopies = p.CompletedCopies;
+                if (observed) return;
                 using var package = ZipFile.OpenRead(Packages(b).Single());
                 require(package.Entries.Count == 300 && package.Entries.All(e => e.Length == payload.Length), "Large PDF or exclusions entered the package");
                 observed = true;
             });
             var result = await new SyncExecutor(store).ApplyAsync(plan, new(Archive: new()), progress);
+            require(completedCopies == 301, "Packed Excel and direct PDF copies were not counted exactly once");
             require(observed && result.Source.SameContent(result.Destination) && Packages(b).Length == 0 &&
                 !File.Exists(Path.Combine(target, "~$000.xlsx")) && !File.Exists(Path.Combine(b, "old.txt")), "Mirror ZIP did not leave an ordinary, clean folder");
             var history = new HistoryStore(store.DirectoryPath);

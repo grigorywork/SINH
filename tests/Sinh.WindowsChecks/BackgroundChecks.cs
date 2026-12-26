@@ -141,6 +141,40 @@ internal static class BackgroundChecks
         Console.WriteLine("PASS calendar-only scheduling records one outcome per date and bounds the timer after a large clock correction");
     }
 
+    private static void VerifyTransferPreparation()
+    {
+        var old = new Entry("old", false, 1, "hash", DateTime.UnixEpoch);
+        var directory = old with { Directory = true };
+        Operation[] operations = [
+            new(OperationKind.CreateDirectory, "A", "dir", null, directory),
+            new(OperationKind.CopyFile, "a", "new", null, old),
+            new(OperationKind.CopyFile, "B", "old", old, old),
+            new(OperationKind.DeleteFile, "b", "extra", old, null),
+            new(OperationKind.DeleteDirectory, "B", "empty", directory, null)
+        ];
+        int reads = 0;
+        WindowsVolumes.Limits Read(string root)
+        {
+            reads++;
+            return root == "A" ? new(100, 255, false) : new(200, 80, true);
+        }
+        var result = TransferPreparation.Analyze(operations, Read, default);
+        Require(reads == 2 && result == new TransferPreparation(1, 1, 2, true, 100, 80, true),
+            "Mixed plan did not preserve root limits, history or counts");
+        Require(TransferPreparation.Analyze([], Read, default) ==
+            new TransferPreparation(0, 0, 0, false, long.MaxValue, int.MaxValue, false) && reads == 2,
+            "An empty plan queried a volume or applied a limit");
+        using var cancel = new CancellationTokenSource();
+        try
+        {
+            TransferPreparation.Analyze(operations, root => { cancel.Cancel(); return Read(root); }, cancel.Token);
+            throw new InvalidOperationException("Preparation ignored cancellation");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        Require(reads == 3, "Preparation kept probing volumes after cancellation");
+        Console.WriteLine("PASS transfer preparation counts mixed operations, checks each root once and honours cancellation");
+    }
+
     private static async Task VerifyTrayEjectionGuardAsync(string root)
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, "tray-eject"));
@@ -153,13 +187,19 @@ internal static class BackgroundChecks
         await store.UpdateAsync(settings => settings with { Pairs = [pair] });
         using var model = new MainViewModel(store);
         model.Busy = true;
-        model.TrackTransfer([new(OperationKind.CreateDirectory, pair.Destination, "dir", null, null),
-            new(OperationKind.CopyFile, pair.Destination, "a.txt", null, null),
-            new(OperationKind.CopyFile, pair.Destination, "b.txt", null, null)]);
-        model.ReportProgress(new("Применение", "a.txt", 2, 3));
+        VerifyTransferPreparation();
+        model.BeginTransfer(4, 3);
+        model.ReportProgress(new("Копирование", "a.txt", 1024, 1024));
+        Require(model.PendingFiles == 3, "Byte progress changed pending copies");
+        model.ReportProgress(new("Применение", "b.txt", 3, 4) { CompletedCopies = 2 });
+        model.ReportProgress(new("Применение", "a.txt", 2, 4) { CompletedCopies = 1 });
         Require(model.PendingFiles == 1 && model.WritingFiles && !model.CanEditPairOptions &&
             TrayService.ActivityText(model).Contains("1", StringComparison.Ordinal), "Tray did not distinguish file writes and block removal");
-        model.TrackTransfer([]);
+        model.EndTransfer();
+        Require(model.PendingFiles == 0 && !model.WritingFiles, "Stopped transfer retained pending files");
+        model.BeginTransfer(1, 0);
+        Require(model.WritingFiles && model.PendingFiles == 0, "Deletion-only plan did not guard ejection");
+        model.EndTransfer();
         model.Busy = false;
         var calls = 0;
         using var scheduler = new BackgroundScheduler(store, _ =>

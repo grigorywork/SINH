@@ -53,4 +53,8 @@ public sealed record SyncPlan(SyncRequest Request, TreeSnapshot Source, TreeSnap
     public IReadOnlyList<string> SkippedPaths => Source.SkippedPaths?.Concat(Destination.SkippedPaths ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? Destination.SkippedPaths ?? [];
 }
 public sealed record ConfirmedState(string Fingerprint, TreeSnapshot Source, TreeSnapshot Destination, DateTimeOffset ConfirmedAt, Guid? RunId = null);
-public sealed record SyncProgress(string Stage, string Path, long Completed = 0, long Total = 0);
+public sealed record SyncProgress(string Stage, string Path, long Completed = 0, long Total = 0)
+{
+    // Cumulative across throttled apply reports. Byte and scan progress leave this unset.
+    public int? CompletedCopies { get; init; }
+}

@@ -8,7 +8,7 @@ concurrency:
   group: sithi-preview5-after
   cancel-in-progress: false
 env:
-  AUDIT_SOURCE: 68b6861580816a3dd39a2dffc81c72926b5b2ba2
+  AUDIT_SOURCE: 577ae68ddf34f7b1f40a20b7e4fa4bf9e88664d7
 jobs:
   regression:
     runs-on: windows-2025

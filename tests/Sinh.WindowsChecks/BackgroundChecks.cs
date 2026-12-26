@@ -303,11 +303,22 @@ internal static class BackgroundChecks
             Require(calls.IndexOf(second.Id) == 1, "A healthy pair waited behind the failing pair");
 
             clock.FireTimers(TimeSpan.FromSeconds(1));
-            await File.WriteAllTextAsync(Path.Combine(second.Source, "real-save.xlsx"), "new");
+            // A write in the watched folder can raise Created and then Changed on either
+            // side of a simulated time jump. Move a closed file in from the same volume
+            // so this test measures one notification. Direct writes are covered in RunAsync.
+            var staged = Path.Combine(fixture.FullName, "staged.xlsx");
+            await File.WriteAllTextAsync(staged, "new");
+            File.Move(staged, Path.Combine(second.Source, "real-save.xlsx"));
             await WaitForAsync(() => clock.Timer.DueAt <= clock.GetTimestamp() + TimeSpan.FromSeconds(3).Ticks);
-            Require(clock.FireTimers(TimeSpan.FromSeconds(3)) == 1 &&
-                calls.Count(id => id == second.Id) == 2 && calls.Count(id => id == first.Id) == expectedAttempts,
-                "A real save waited behind another pair's retry or retried that pair early");
+            Require(clock.FireTimers(TimeSpan.FromMilliseconds(2999)) == 0 && calls.Count == expectedAttempts + 1,
+                $"A save ran before the quiet period ended for {result}");
+            var fired = clock.FireTimers(TimeSpan.FromMilliseconds(1));
+            var healthyAfterSave = calls.Count(id => id == second.Id);
+            var otherAfterSave = calls.Count(id => id == first.Id);
+            Require(fired == 1 && healthyAfterSave == 2 && otherAfterSave == expectedAttempts,
+                $"After save for {result}: timers={fired}, healthy={healthyAfterSave}/2, other={otherAfterSave}/{expectedAttempts}");
+            clock.FireTimers(TimeSpan.FromSeconds(31));
+            Require(calls.Count == expectedAttempts + 2, $"Unexpected repeat after save for {result}");
             Console.WriteLine($"PASS {result} automatic pair: {failed} attempts, {healthy} healthy pair attempts, {wakeups} timer callbacks in two simulated minutes; subsequent healthy save runs promptly");
         }
     }

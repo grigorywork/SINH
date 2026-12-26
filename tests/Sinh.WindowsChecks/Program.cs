@@ -50,6 +50,23 @@ internal static class Program
         var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sinh-wpf-" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(directory);
         Console.WriteLine(System.Runtime.InteropServices.RuntimeInformation.OSDescription + " / " + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
+        if (Environment.GetEnvironmentVariable("SITHI_PROBE") == "1")
+        {
+            try
+            {
+                var test = typeof(BackgroundChecks).GetMethod("VerifyIndependentRetriesAsync",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                for (int i = 0; i < 100; ++i)
+                {
+                    var temp = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(directory, i.ToString()));
+                    await (Task)test.Invoke(null, [temp.FullName])!;
+                    temp.Delete(true);
+                }
+                Console.WriteLine("PASS 100 consecutive runs of all three independent-pair scenarios");
+                return 0;
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
         using var store = new SettingsStore(System.IO.Path.Combine(directory, "settings.json"));
         using var localization = new LocalizationService(store);
         var onBattery = false;

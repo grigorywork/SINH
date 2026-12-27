@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:Sinh.App"
                     xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
+  <BooleanToVisibilityConverter x:Key="FrameVisibility"/>
   <local:WindowCaptionConverter x:Key="WindowCaption"/>
   <Style TargetType="Button" x:Key="CaptionButton">
     <Setter Property="Width" Value="42"/>
@@ -31,7 +32,8 @@
           <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Line}" Height="66" Padding="22,0,10,0">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="SettingsButton" Command="{Binding Settings}" Visibility="Collapsed" Style="{StaticResource CaptionButton}"
+                <Button x:Name="SettingsButton" Command="{Binding DataContext.Settings, RelativeSource={RelativeSource TemplatedParent}}"
+                        Visibility="{Binding HasSettings, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource FrameVisibility}}" Style="{StaticResource CaptionButton}"
                         AutomationProperties.Name="{local:Tr 'Настройки SITHI'}" Margin="0,0,12,0" Foreground="{DynamicResource ActionText}">
                   <md:PackIcon Kind="CogOutline" Width="22" Height="22"/>
                 </Button>
@@ -63,9 +65,6 @@
       </Border>
     </AdornerDecorator>
     <ControlTemplate.Triggers>
-      <DataTrigger Binding="{Binding HasSettings, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
-        <Setter TargetName="SettingsButton" Property="Visibility" Value="Visible"/>
-      </DataTrigger>
       <Trigger Property="WindowState" Value="Maximized">
         <Setter TargetName="Frame" Property="CornerRadius" Value="0"/>
         <Setter TargetName="Frame" Property="Margin" Value="{x:Static SystemParameters.WindowResizeBorderThickness}"/>

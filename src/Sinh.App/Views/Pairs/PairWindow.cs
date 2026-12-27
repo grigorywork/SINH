@@ -15,8 +15,8 @@ public sealed class PairWindow : SithiWindow
     {
         var pair = original ?? new();
         Title = original == null ? "SITHI — новая пара" : "SITHI — изменить пару";
-        Width = 650; Height = 700; MinWidth = 520; MinHeight = 450; WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var panel = new StackPanel { Margin = new Thickness(24) };
+        Width = 720; Height = 740; MinWidth = 520; MinHeight = 450; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var panel = new StackPanel { Margin = new Thickness(24, 16, 24, 8) };
         var layout = new DockPanel();
         Content = layout;
         var actions = new WrapPanel { Margin = new Thickness(24, 4, 16, 12), HorizontalAlignment = HorizontalAlignment.Right };
@@ -25,9 +25,10 @@ public sealed class PairWindow : SithiWindow
         layout.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var header = new DockPanel();
         var swap = ActionContent.Button("Поменять местами", PackIconKind.SwapHorizontal);
+        swap.SetResourceReference(StyleProperty, "LinkAction");
         DockPanel.SetDock(swap, Dock.Right);
         header.Children.Add(swap);
-        var heading = new TextBlock { Text = "Папки для синхронизации", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var heading = new TextBlock { Text = "Папки для синхронизации", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         heading.SetResourceReference(FontSizeProperty, "SectionFontSize");
         header.Children.Add(heading);
         panel.Children.Add(header);
@@ -38,24 +39,28 @@ public sealed class PairWindow : SithiWindow
             var input = new TextBox { Text = value }; host.Children.Add(input);
             System.Windows.Automation.AutomationProperties.SetName(input, title); return input;
         }
-        var name = Field("Название", pair.Name);
-        var direction = new WrapPanel(); panel.Children.Add(direction);
+        var direction = new WrapPanel();
         var pc = new RadioButton { Content = "USB в назначении", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Destination, Margin = new Thickness(0, 12, 20, 8), MinHeight = 40 };
         var usb = new RadioButton { Content = "USB в источнике", GroupName = "Direction", IsChecked = pair.UsbSide == UsbSide.Source, MinHeight = 40 };
         direction.ToolTip = "Укажите, где находится USB. Чтобы изменить направление копирования, поменяйте папки местами.";
         direction.Children.Add(pc); direction.Children.Add(usb);
         var sources = new FolderSources(pair.Source, original == null); panel.Children.Add(sources);
         panel.Children.Add(new TextBlock { Text = "↓  Назначение", Margin = new Thickness(0, 8, 0, 5) });
-        var destination = new DockPanel();
         var target = new TextBox { Text = pair.Destination };
         target.SetBinding(ToolTipProperty, new System.Windows.Data.Binding(nameof(TextBox.Text)) { Source = target });
         System.Windows.Automation.AutomationProperties.SetName(target, "Назначение");
         var pickB = new Button { Content = ActionContent.Icon(PackIconKind.FolderOpenOutline), ToolTip = "Выбрать назначение…", Margin = new Thickness(8, 0, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetName(pickB, "Выбрать назначение…");
-        DockPanel.SetDock(pickB, Dock.Right);
-        destination.Children.Add(pickB);
-        destination.Children.Add(target);
+        var destination = new PathField(target, pickB);
         panel.Children.Add(destination);
+        void RefreshDevices()
+        {
+            sources.ShowUsb(usb.IsChecked == true);
+            destination.ShowUsb(usb.IsChecked != true);
+        }
+        pc.Checked += (_, _) => RefreshDevices();
+        usb.Checked += (_, _) => RefreshDevices();
+        RefreshDevices();
         pickB.Click += (_, _) =>
         {
             var picker = new OpenFolderDialog();
@@ -86,9 +91,13 @@ public sealed class PairWindow : SithiWindow
         var mode = new ComboBox { ItemsSource = new[] { "Копирование обновлений A → B", "Зеркало A → B", "Двусторонний обмен" }.Select(Localizer.T).ToArray(), SelectedIndex = (int)pair.Mode }; modePanel.Children.Add(mode);
         System.Windows.Automation.AutomationProperties.SetName(mode, "Режим");
         var options = new StackPanel();
-        var deletes = new CheckBox { Content = "Переносить удаления", IsChecked = pair.AllowDeletes }; panel.Children.Add(deletes);
+        var flags = new WrapPanel();
+        panel.Children.Add(flags);
+        var deletes = new CheckBox { Content = "Переносить удаления", IsChecked = pair.AllowDeletes };
         var history = new CheckBox { Content = "История файлов", IsChecked = pair.History }; options.Children.Add(history);
-        var connect = new CheckBox { Content = "При подключении USB", IsChecked = pair.AutoOnConnect }; panel.Children.Add(connect);
+        var connect = new CheckBox { Content = "При подключении USB", IsChecked = pair.AutoOnConnect, Margin = new Thickness(0, 0, 24, 0) };
+        flags.Children.Add(connect);
+        flags.Children.Add(deletes);
         var watch = new CheckBox { Content = "При изменении файлов", IsChecked = pair.WatchChanges }; options.Children.Add(watch);
         schedulePanel.Children.Add(new TextBlock { Text = Localizer.T("Расписание"), Margin = new Thickness(0, 0, 0, 5) });
         var scheduleKind = new ComboBox
@@ -97,6 +106,10 @@ public sealed class PairWindow : SithiWindow
             SelectedIndex = pair.Calendar is { } calendar ? (int)calendar.Frequency + 1 : pair.IntervalMinutes > 0 ? 4 : 0
         };
         System.Windows.Automation.AutomationProperties.SetName(scheduleKind, Localizer.T("Расписание"));
+        MaterialDesignThemes.Wpf.TextFieldAssist.SetHasLeadingIcon(mode, true);
+        MaterialDesignThemes.Wpf.TextFieldAssist.SetLeadingIcon(mode, PackIconKind.ContentCopy);
+        MaterialDesignThemes.Wpf.TextFieldAssist.SetHasLeadingIcon(scheduleKind, true);
+        MaterialDesignThemes.Wpf.TextFieldAssist.SetLeadingIcon(scheduleKind, PackIconKind.CalendarOutline);
         schedulePanel.Children.Add(scheduleKind);
         var calendarFields = new StackPanel();
         panel.Children.Add(calendarFields);
@@ -127,14 +140,18 @@ public sealed class PairWindow : SithiWindow
             if (scheduleKind.SelectedIndex is >= 1 and <= 3) watch.IsChecked = false;
             ShowScheduleFields();
         };
-        var more = new Expander { Header = "Ещё", Content = options,
+        var name = Field("Название", pair.Name);
+        panel.Children.Add(direction);
+        var more = new Expander { Header = "Ещё", Content = options, Tag = PackIconKind.DotsHorizontal,
             IsExpanded = pair.WatchChanges || !pair.History || pair.Exclusions.Count > 0 };
+        more.SetResourceReference(StyleProperty, "SettingsSection");
         panel.Children.Add(more);
         var exclusions = Field("Исключения · по одному шаблону на строку", string.Join(Environment.NewLine, pair.Exclusions), options); exclusions.AcceptsReturn = true; exclusions.Height = 65;
-        panel.Children.Add(new TextBlock { Text = "Первый запуск — вручную. Для работы без открытого окна включите автозапуск SITHI.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
+        options.Children.Add(new TextBlock { Text = "Первый запуск — вручную. Для работы без открытого окна включите автозапуск SITHI.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
         var save = ActionContent.Button("Сохранить пару", PackIconKind.Check, true);
         save.IsDefault = true;
         var cancel = new Button { Content = "Отмена", IsCancel = true };
+        cancel.SetResourceReference(StyleProperty, "QuietAction");
         actions.Children.Add(cancel); actions.Children.Add(save);
         var saving = false;
         Closing += (_, e) => { if (saving) e.Cancel = true; };

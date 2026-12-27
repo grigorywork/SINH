@@ -13,9 +13,9 @@ public sealed class DirectionWindow : SithiWindow
     public DirectionWindow(string source, string destination, UsbSide? usb = null)
     {
         Title = Localizer.T("SITHI — выбрать направление");
-        Width = 700; Height = 490; MinWidth = 470; MinHeight = 320;
+        Width = 700; Height = 530; MinWidth = 470; MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var panel = new StackPanel { Margin = new Thickness(24) };
+        var panel = new StackPanel { Margin = new Thickness(24, 20, 24, 12) };
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var heading = new DockPanel();
@@ -32,8 +32,11 @@ public sealed class DirectionWindow : SithiWindow
         title.SetResourceReference(FontSizeProperty, "SectionFontSize");
         heading.Children.Add(title);
         panel.Children.Add(heading);
-        panel.Children.Add(new TextBlock { Text = "Из какой папки взять файлы для обновления?",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 16) });
+        var question = new TextBlock { Text = "Из какой папки взять файлы для обновления?",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 16) };
+        question.SetResourceReference(ForegroundProperty, "Muted");
+        question.SetResourceReference(FontSizeProperty, "BodyFontSize");
+        panel.Children.Add(question);
 
         void Choice(bool fromDestination)
         {
@@ -44,24 +47,44 @@ public sealed class DirectionWindow : SithiWindow
             var to = fromDestination ? source : destination;
             var content = new DockPanel();
             var icon = ActionContent.Icon(usb == null ? PackIconKind.FolderOutline :
-                fromUsb ? PackIconKind.Usb : PackIconKind.Monitor, 26);
-            icon.Margin = new Thickness(0, 0, 16, 0);
-            content.Children.Add(icon);
+                fromUsb ? PackIconKind.Harddisk : PackIconKind.Monitor, 25);
+            icon.SetResourceReference(ForegroundProperty, "ActionText");
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            var badge = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 16, 0),
+                Child = icon, VerticalAlignment = VerticalAlignment.Center };
+            badge.SetResourceReference(Border.BackgroundProperty, "BadgeFill");
+            content.Children.Add(badge);
+            var next = ActionContent.Icon(PackIconKind.ChevronRight);
+            next.SetResourceReference(ForegroundProperty, "ActionText");
+            DockPanel.SetDock(next, Dock.Right);
+            content.Children.Add(next);
             var labels = new StackPanel();
-            labels.Children.Add(new TextBlock { Text = Localizer.T(caption), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            var name = new TextBlock { Text = Localizer.T(caption), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            name.SetResourceReference(FontSizeProperty, "RowTitleFontSize");
+            labels.Children.Add(name);
+            var paths = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             foreach (var path in new[] { from, to })
             {
-                var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-                line.Children.Add(new TextBlock { Text = path == from ? "  " : "→ ", Width = 22 });
+                var line = new DockPanel();
+                if (path == to)
+                {
+                    var arrow = ActionContent.Icon(PackIconKind.ArrowRight, 16);
+                    arrow.Margin = new Thickness(10, 0, 10, 0);
+                    arrow.VerticalAlignment = VerticalAlignment.Top;
+                    arrow.SetResourceReference(ForegroundProperty, "ActionText");
+                    line.Children.Add(arrow);
+                }
                 var text = new TextBlock { TextWrapping = TextWrapping.Wrap, ToolTip = path };
                 text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding { Source = path });
                 text.SetResourceReference(ForegroundProperty, "Muted");
                 line.Children.Add(text);
-                labels.Children.Add(line);
+                paths.Children.Add(line);
             }
+            labels.Children.Add(paths);
             content.Children.Add(labels);
-            var choice = new Button { Content = content, Height = double.NaN, Padding = new Thickness(16, 12, 16, 12),
+            var choice = new Button { Content = content, Height = double.NaN, MinHeight = 86, Padding = new Thickness(17, 14, 17, 14),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 8) };
+            choice.SetResourceReference(BorderBrushProperty, "ControlLine");
             choice.SetResourceReference(BackgroundProperty, "Panel");
             choice.SetResourceReference(ForegroundProperty, "Ink");
             AutomationProperties.SetName(choice, Localizer.T(caption));
@@ -72,6 +95,8 @@ public sealed class DirectionWindow : SithiWindow
         Choice(true);
         Choice(false);
         var later = new Button { Content = "Решить позже", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
+        later.SetResourceReference(StyleProperty, "QuietAction");
+        later.Margin = new Thickness(0, 16, 0, 0);
         panel.Children.Add(later);
         ContentRendered += (_, _) => later.Focus();
     }

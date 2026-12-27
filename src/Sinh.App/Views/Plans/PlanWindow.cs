@@ -38,7 +38,7 @@ public sealed class PlanWindow : SithiWindow
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 8)
             };
-            label.SetResourceReference(FontSizeProperty, "RowTitleFontSize");
+            label.SetResourceReference(FontSizeProperty, "SectionFontSize");
             warning.Children.Add(label);
             summary.Children.Add(warning);
         }
@@ -79,7 +79,21 @@ public sealed class PlanWindow : SithiWindow
             conflicts.Columns.Add(new DataGridTextColumn { Header = "Решение", Binding = new Binding("Resolution") { Converter = Localizer.CaptionConverter }, Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
             tabs.Items.Add(new TabItem { Header = "Конфликты", Content = conflicts });
         }
-        Grid.SetRow(tabs, 1); grid.Children.Add(tabs);
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 8),
+            BorderThickness = new Thickness(1)
+        };
+        card.SetResourceReference(Border.BorderBrushProperty, "Line");
+        card.SetResourceReference(Border.BackgroundProperty, "Panel");
+        if (tabs.Items.Count == 1)
+        {
+            ((TabItem)tabs.Items[0]).Content = null;
+            card.Child = table;
+        }
+        else card.Child = tabs;
+        Grid.SetRow(card, 1);
+        grid.Children.Add(card);
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
         if (canApply)
         {
@@ -88,7 +102,8 @@ public sealed class PlanWindow : SithiWindow
             if (requiresExplicitApply)
             {
                 apply.SetResourceReference(ForegroundProperty, "WarningInk");
-                apply.SetResourceReference(BorderBrushProperty, "WarningInk");
+                apply.SetResourceReference(BorderBrushProperty, "DangerLine");
+                apply.SetResourceReference(BackgroundProperty, "DangerFill");
             }
             apply.IsDefault = !requiresExplicitApply;
             apply.IsEnabled = plan.Operations.Count > 0;
@@ -96,6 +111,7 @@ public sealed class PlanWindow : SithiWindow
             buttons.Children.Add(apply);
         }
         var close = ActionContent.Button(canApply ? "Отмена" : "Закрыть", PackIconKind.Close);
+        close.SetResourceReference(StyleProperty, "QuietAction");
         close.IsCancel = true;
         buttons.Children.Insert(0, close);
         if (requiresExplicitApply) ContentRendered += (_, _) => close.Focus();

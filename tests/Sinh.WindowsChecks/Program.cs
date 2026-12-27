@@ -77,15 +77,18 @@ internal static class Program
         var mark = (Image)window.Template.FindName("BrandIcon", window);
         Require(window.Icon is BitmapFrame { PixelWidth: 256 } && ReferenceEquals(mark.Source, window.Icon), "The title and window must use the shared SITHI icon");
         Require(window.FindResource("MaterialDesignOutlinedButton") is Style, "Material Design resources missing");
-        Require(window is SithiWindow && window.UseLayoutRounding &&
-            TextOptions.GetTextRenderingMode(window) == TextRenderingMode.Grayscale &&
-            System.Windows.Shell.WindowChrome.GetWindowChrome(window) != null &&
-            window.Template.FindName("SettingsButton", window) is Button { IsVisible: true } settingsButton &&
-            ReferenceEquals(settingsButton.Command, model.Settings) &&
-            System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(settingsButton) &&
-            window.Template.FindName("Close", window) is Button { IsVisible: true } closeButton &&
-            System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(closeButton),
-            "Shared window frame, smoothing, or interactive title buttons are missing");
+        Capture(window, "window-frame");
+        Require(window.UseLayoutRounding, "Window layout rounding missing");
+        Require(TextOptions.GetTextRenderingMode(window) == TextRenderingMode.Grayscale,
+            $"Text rendering mode is {TextOptions.GetTextRenderingMode(window)}");
+        Require(System.Windows.Shell.WindowChrome.GetWindowChrome(window) != null, "Title bar chrome missing");
+        var settingsButton = (Button)window.Template.FindName("SettingsButton", window);
+        var closeButton = (Button)window.Template.FindName("Close", window);
+        Require(settingsButton.IsVisible && ReferenceEquals(settingsButton.Command, model.Settings) &&
+            System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(settingsButton),
+            $"Settings title action: {settingsButton.Visibility} command={settingsButton.Command} hit={System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(settingsButton)}");
+        Require(closeButton.IsVisible && System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(closeButton),
+            "Close action is unavailable");
         Require(store.Current.Appearance is { Theme: Theme.Dark, Accent: "Theme", Font: "builtin:open_sans" },
             "New profiles did not receive the SITHI palette and font");
         Console.WriteLine("PASS SITHI window frame, title actions, text rendering and new profile style");

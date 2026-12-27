@@ -75,8 +75,25 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     public string Last => Pair.LastSuccess?.ToLocalTime().ToString("g") ?? Localizer.T("Ещё не запускалась");
     private string status = pair.Paused ? "На паузе" : "Ручной запуск";
     private object?[] statusArgs = [];
-    public string Status { get => Localizer.Format(status, statusArgs.ToArray()); set { statusArgs = []; Set(ref status, value); } }
-    public void SetStatus(string key, params object?[] args) { status = key; statusArgs = args; Raise(nameof(Status)); }
+    public string Status
+    {
+        get => Localizer.Format(status, statusArgs.ToArray());
+        set
+        {
+            statusArgs = [];
+            if (Set(ref status, value)) Raise(nameof(StatusKind));
+        }
+    }
+    public string StatusKind => status switch
+    {
+        "Готово" => "Done",
+        "Ошибка" => "Error",
+        "На паузе" or "Остановлено" => "Paused",
+        "ChangeCount" => "Changes",
+        _ when IsRunning => "Working",
+        _ => "Manual"
+    };
+    public void SetStatus(string key, params object?[] args) { status = key; statusArgs = args; Raise(nameof(Status)); Raise(nameof(StatusKind)); }
     public void RefreshLanguage() { Raise(nameof(Details)); Raise(nameof(Sizes)); Raise(nameof(Mode)); Raise(nameof(ModeCaption)); Raise(nameof(Last)); Raise(nameof(Status)); }
 }
 

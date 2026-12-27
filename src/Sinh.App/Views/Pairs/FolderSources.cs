@@ -10,6 +10,8 @@ internal sealed class FolderSources : StackPanel
 {
     private readonly bool multiple;
     private readonly TextBox source;
+    private readonly PathField field;
+    internal void ShowUsb(bool usb) => field.ShowUsb(usb);
     private readonly StackPanel selection = new();
     private readonly List<CheckBox> choices = [];
     internal event Action? SelectionChanged;
@@ -23,9 +25,7 @@ internal sealed class FolderSources : StackPanel
         source = new TextBox { Text = initial };
         source.SetBinding(ToolTipProperty, new System.Windows.Data.Binding(nameof(TextBox.Text)) { Source = source });
         System.Windows.Automation.AutomationProperties.SetName(source, "Источник");
-        var row = new DockPanel();
         Children.Add(selection);
-        Children.Add(row);
         var pick = new Button
         {
             Content = ActionContent.Icon(MaterialDesignThemes.Wpf.PackIconKind.FolderPlusOutline),
@@ -33,9 +33,8 @@ internal sealed class FolderSources : StackPanel
             Margin = new Thickness(8, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right
         };
         System.Windows.Automation.AutomationProperties.SetName(pick, (string)pick.ToolTip);
-        DockPanel.SetDock(pick, Dock.Right);
-        row.Children.Add(pick);
-        row.Children.Add(source);
+        field = new PathField(source, pick);
+        Children.Add(field);
         pick.Click += (_, _) =>
         {
             try

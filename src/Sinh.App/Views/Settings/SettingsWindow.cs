@@ -21,8 +21,10 @@ public sealed partial class SettingsWindow : SithiWindow
         this.profileChangesAllowed = profileChangesAllowed ?? (() => true);
         this.getSystemVolumeId = getSystemVolumeId;
         this.store = store; Title = "SITHI — настройки"; Width = 720; Height = 640; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var stack = new StackPanel { Margin = new Thickness(24) };
-        Content = new ScrollViewer
+        var layout = new DockPanel();
+        Content = layout;
+        var stack = new StackPanel { Margin = new Thickness(24, 20, 24, 0) };
+        var viewport = new ScrollViewer
         {
             Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
@@ -45,7 +47,10 @@ public sealed partial class SettingsWindow : SithiWindow
                     Dispatcher.InvokeAsync(() =>
                     {
                         if (expander.IsExpanded && expander.IsVisible && expander.Content is FrameworkElement panel)
-                            panel.BringIntoView();
+                        {
+                            if (expander.ActualHeight <= viewport.ActualHeight) expander.BringIntoView();
+                            else panel.BringIntoView();
+                        }
                     }, System.Windows.Threading.DispatcherPriority.Loaded);
             };
             stack.Children.Add(expander);
@@ -81,9 +86,11 @@ public sealed partial class SettingsWindow : SithiWindow
         var close = ActionContent.Button("Готово", MaterialDesignThemes.Wpf.PackIconKind.Check, true);
         close.IsCancel = true;
         close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Margin = new Thickness(0, 4, 0, 4);
+        close.Margin = new Thickness(24, 8, 24, 16);
         close.Click += (_, _) => { if (IsVisible) Close(); };
-        stack.Children.Add(close);
+        DockPanel.SetDock(close, Dock.Bottom);
+        layout.Children.Add(close);
+        layout.Children.Add(viewport);
         Closing += async (_, e) =>
         {
             if (!store.HasPendingSaves) return;

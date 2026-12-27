@@ -76,7 +76,15 @@ internal static class ViewChecks
         Check(Equals(target.ToolTip, target.Text) && Program.Children<TextBox>(source).Any(t => Equals(t.ToolTip, source.SinglePath)), "Missing full path in editor tooltip");
         Check(Program.Children<PathField>(editor).Count() == 2, "Path fields lost their shared outline");
         await Program.WaitForReveal(editor);
+        await Layout(editor);
+        var shortPaths = Program.Children<PathField>(editor).SelectMany(Program.Children<TextBlock>)
+            .Where(item => item.IsVisible).Select(item => item.Text).ToArray();
+        Check(shortPaths.Contains(first.SourceLabel) && shortPaths.Contains(first.DestinationLabel),
+            "Long editor paths do not identify their distinct folders: " + string.Join(", ", shortPaths));
         Program.Capture(editor, "editor-ru");
+        target.Focus();
+        await Layout(editor);
+        Check(target.Opacity == 1 && target.Text == first.DestinationPath, "Focusing an abbreviated path lost its editable value");
         Program.Children<CheckBox>(editor).Single(b => Equals(b.Content, "При подключении USB")).IsChecked = true;
         await Layout(editor);
         Check(Program.Children<Expander>(editor).Single().IsExpanded &&
@@ -114,7 +122,12 @@ internal static class ViewChecks
                 b.Top - Bounds(picker).Bottom >= 7 && b.Right <= panel.ActualWidth + 1), "Action clipping at " + scale);
             for (var i = 0; i < boxes.Length; i++)
                 Check(!boxes.Skip(i + 1).Any(b => b.IntersectsWith(boxes[i])), "Overlap at " + scale);
-            var viewport = (ScrollViewer)settings.Content;
+            var layout = (DockPanel)settings.Content;
+            var viewport = layout.Children.OfType<ScrollViewer>().Single();
+            var done = layout.Children.OfType<Button>().Single(button => button.IsCancel);
+            var doneBounds = done.TransformToAncestor(layout).TransformBounds(new Rect(done.RenderSize));
+            Check(doneBounds.Top >= viewport.ActualHeight - 1 && doneBounds.Bottom <= layout.ActualHeight + 1 &&
+                doneBounds.Right <= layout.ActualWidth + 1, $"Done action clipped at {scale}: {doneBounds}");
             var visible = actions.TransformToAncestor(viewport).TransformBounds(new Rect(actions.RenderSize));
             Check(visible.Top >= -1 && visible.Bottom <= viewport.ActualHeight + 1,
                 $"Actions are outside the viewport at {scale}: {visible}, {viewport.RenderSize}");

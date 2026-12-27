@@ -30,7 +30,32 @@ internal sealed class PathField : Border
         input.Background = System.Windows.Media.Brushes.Transparent;
         input.BorderThickness = new Thickness(0);
         input.Padding = new Thickness(10, 4, 6, 4);
-        row.Children.Add(input);
+        var entry = new Grid();
+        row.Children.Add(entry);
+        entry.Children.Add(input);
+
+        // Only shorten overflowing display text. Editing, selection and the tooltip use the full path.
+        var preview = new TextBlock
+        {
+            IsHitTestVisible = false, Margin = input.Padding, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+        };
+        preview.SetResourceReference(TextBlock.FontSizeProperty, "LabelFontSize");
+        entry.Children.Add(preview);
+        void RefreshPreview()
+        {
+            var show = input.IsVisible && !input.IsKeyboardFocusWithin && input.ExtentWidth > input.ViewportWidth + 1;
+            preview.Text = show ? PairViewModel.CompactPath(input.Text) : "";
+            preview.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            input.Opacity = show ? 0 : 1;
+        }
+        input.IsKeyboardFocusWithinChanged += (_, _) => RefreshPreview();
+        input.IsVisibleChanged += (_, _) => RefreshPreview();
+        input.TextChanged += (_, _) => RefreshPreview();
+        input.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (e.ExtentWidthChange != 0 || e.ViewportWidthChange != 0) RefreshPreview();
+        }), true);
     }
 
     internal void ShowUsb(bool usb) => glyph.Usb = usb;

@@ -49,6 +49,7 @@ try
     Add("two-way-identical", SyncMode.TwoWay, left, right, 0);
     Add("two-way-sparse", SyncMode.TwoWay, edited, right, edits.Count);
     // Actual file reads, same-length changed contents, identical timestamps, and ignored Office files.
+    var changedIndex = cycle < 0 ? 299 : cycle % 300; // Cycle -1 is the unmeasured warmup.
     var block = new byte[30720];
     for (var i = 0; i < 303; i++)
     {
@@ -57,7 +58,7 @@ try
         var file = "Работа-" + i + (i >= 300 ? ".pdf" : i % 4 == 0 ? ".docx" : ".xlsx");
         foreach (var dir in new[] { b, a })
         {
-            if (i == cycle % 300 && dir == a) block[0] ^= 1;
+            if (i == changedIndex && dir == a) block[0] ^= 1;
             var path = Path.Combine(dir, file);
             File.WriteAllBytes(path, block);
             File.SetLastWriteTimeUtc(path, stamp);
@@ -77,7 +78,7 @@ try
         if (warmup.Deletes != deletes || expected.Count(o => o.Kind == OperationKind.CopyFile) != copies ||
             warmup.Source.Entries.Count != (name == "disk-real-save" ? 303 : old.Count) ||
             warmup.DestinationChanged != changed || warmup.Conflicts.Count != 0 ||
-            (name == "disk-real-save" && !expected.Single().RelativePath.StartsWith("Работа-" + (cycle % 300) + ".")))
+            (name == "disk-real-save" && !expected.Single().RelativePath.StartsWith("Работа-" + changedIndex + ".")))
             throw new InvalidOperationException("Bad warmup: " + name);
         var cpu = process.TotalProcessorTime;
         var gc0 = GC.CollectionCount(0);

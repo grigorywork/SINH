@@ -95,18 +95,12 @@
           </Style>
         </StackPanel.Style>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,22">
-          <Viewbox Width="62" Height="62">
-            <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M4,3 H20 Q22,3 22,5 V15 Q22,17 20,17 H4 Q2,17 2,15 V5 Q2,3 4,3 M12,17 V21 M8,21 H16"/>
-          </Viewbox>
+          <local:DeviceGlyph Width="62" Height="62" Usb="False"/>
           <Viewbox Width="30" Height="30" Margin="30,0">
             <Path Stroke="{DynamicResource FocusOutline}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                   Data="M3,7 H21 M17,3 L21,7 L17,11 M21,17 H3 M7,13 L3,17 L7,21"/>
           </Viewbox>
-          <Viewbox Width="62" Height="62">
-            <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M2,12 L5.3,5.2 Q5.8,4 7,4 H17 Q18.2,4 18.7,5.2 L22,12 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M2,12 H22 M6,16 H6.1 M10,16 H10.1"/>
-          </Viewbox>
+          <local:DeviceGlyph Width="62" Height="62" Usb="True"/>
         </StackPanel>
         <TextBlock Text="{local:Tr 'Свяжите две папки'}" FontSize="{DynamicResource DialogTitleFontSize}" FontWeight="SemiBold" TextAlignment="Center"/>
         <TextBlock Text="{local:Tr 'Выберите папку на компьютере и папку на флешке.'}" FontSize="{DynamicResource BodyFontSize}" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,10,0,0"/>

@@ -16,7 +16,7 @@ internal static class WindowMotion
         ApplyPolicy(window);
         if ((bool)window.GetValue(ShownProperty)) return;
         window.SetValue(ShownProperty, true);
-        if (window.Content is UIElement content) Reveal(content, 120);
+        if (window.Content is UIElement content) Reveal(content, 165);
     }
 
     internal static void ApplyPolicy(Window window)
@@ -34,11 +34,18 @@ internal static class WindowMotion
         if (window.DataContext is MainViewModel model) model.RefreshMotion();
     }
 
-    internal static void Reveal(UIElement element, int milliseconds = 90)
+    // Only animate actual page changes, never individual rows or background status ticks.
+    internal static void PageVisible(object sender, DependencyPropertyChangedEventArgs change)
+    {
+        if (change.NewValue is true && sender is FrameworkElement { IsLoaded: true } page)
+            Reveal(page);
+    }
+
+    internal static void Reveal(UIElement element, int milliseconds = 140)
     {
         if (!Enabled) return;
         var opacity = (double)element.GetAnimationBaseValue(UIElement.OpacityProperty);
-        var animation = new DoubleAnimation(opacity * .94, opacity, TimeSpan.FromMilliseconds(milliseconds))
+        var animation = new DoubleAnimation(opacity * .68, opacity, TimeSpan.FromMilliseconds(milliseconds))
         { FillBehavior = FillBehavior.Stop, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         animation.Completed += (_, _) =>
         {

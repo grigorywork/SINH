@@ -44,6 +44,12 @@
       <Style x:Key="QuietAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
+        <Style.Triggers>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusOutline}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+          </Trigger>
+        </Style.Triggers>
       </Style>
       <Style x:Key="LinkAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Padding" Value="5"/>
@@ -106,12 +112,15 @@
             <ControlTemplate TargetType="Expander">
               <Border CornerRadius="8" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
                 <DockPanel>
-                  <ToggleButton DockPanel.Dock="Top" x:Name="HeaderSite" Background="Transparent" MinHeight="50"
+                  <ToggleButton DockPanel.Dock="Top" x:Name="HeaderSite" Style="{x:Null}" Background="Transparent" MinHeight="50"
+                                HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
                                 Foreground="{TemplateBinding Foreground}" Cursor="Hand" HorizontalContentAlignment="Stretch"
                                 IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                     <ToggleButton.Template>
                       <ControlTemplate TargetType="ToggleButton">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="16,8"><ContentPresenter/></Border>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="16,8">
+                          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+                        </Border>
                         <ControlTemplate.Triggers>
                           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource SelectionSurface}"/></Trigger>
                         </ControlTemplate.Triggers>
@@ -119,9 +128,9 @@
                     </ToggleButton.Template>
                     <DockPanel>
                       <materialDesign:PackIcon x:Name="Chevron" DockPanel.Dock="Right" Kind="ChevronDown" Width="20" Height="20" VerticalAlignment="Center"/>
-                      <materialDesign:PackIcon x:Name="SectionIcon" Kind="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"
+                      <materialDesign:PackIcon x:Name="SectionIcon" Kind="{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}" VerticalAlignment="Center"
                                                Width="22" Height="22" Margin="0,0,12,0" Foreground="{DynamicResource Muted}"/>
-                      <TextBlock x:Name="SectionLabel" Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{DynamicResource BodyFontSize}"/>
+                      <TextBlock x:Name="SectionLabel" Text="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{DynamicResource BodyFontSize}"/>
                     </DockPanel>
                   </ToggleButton>
                   <ContentPresenter x:Name="PART_Content" Visibility="Collapsed" Margin="{TemplateBinding Padding}"/>

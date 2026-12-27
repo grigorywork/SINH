@@ -15,7 +15,7 @@ public sealed class PairWindow : SithiWindow
     {
         var pair = original ?? new();
         Title = original == null ? "SITHI — новая пара" : "SITHI — изменить пару";
-        Width = 720; Height = 740; MinWidth = 520; MinHeight = 450; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Width = 720; Height = 660; MinWidth = 520; MinHeight = 450; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(24, 16, 24, 8) };
         var layout = new DockPanel();
         Content = layout;
@@ -88,7 +88,7 @@ public sealed class PairWindow : SithiWindow
         choices.Children.Add(schedulePanel);
         choices.SizeChanged += (_, e) => { if (e.WidthChanged) choices.Columns = e.NewSize.Width < 550 ? 1 : 2; };
         modePanel.Children.Add(new TextBlock { Text = "Режим", Margin = new Thickness(0, 0, 0, 5) });
-        var mode = new ComboBox { ItemsSource = new[] { "Копирование обновлений A → B", "Зеркало A → B", "Двусторонний обмен" }.Select(Localizer.T).ToArray(), SelectedIndex = (int)pair.Mode }; modePanel.Children.Add(mode);
+        var mode = new ComboBox { ItemsSource = new[] { "Обновления", "Зеркало A → B", "Двусторонний обмен" }.Select(Localizer.T).ToArray(), SelectedIndex = (int)pair.Mode }; modePanel.Children.Add(mode);
         System.Windows.Automation.AutomationProperties.SetName(mode, "Режим");
         var options = new StackPanel();
         var flags = new WrapPanel();
@@ -141,11 +141,13 @@ public sealed class PairWindow : SithiWindow
             ShowScheduleFields();
         };
         var name = Field("Название", pair.Name);
-        panel.Children.Add(direction);
-        var more = new Expander { Header = "Ещё", Content = options, Tag = PackIconKind.DotsHorizontal,
-            IsExpanded = pair.WatchChanges || !pair.History || pair.Exclusions.Count > 0 };
+        // The source and destination icons always show the current device assignment.
+        options.Children.Insert(0, direction);
+        var more = new Expander { Header = "Ещё", Content = options, Tag = PackIconKind.DotsHorizontal, Margin = new Thickness(0, 12, 0, 0),
+            IsExpanded = pair.AutoOnConnect || pair.WatchChanges || !pair.History || pair.Exclusions.Count > 0 };
         more.SetResourceReference(StyleProperty, "SettingsSection");
         panel.Children.Add(more);
+        connect.Checked += (_, _) => { more.IsExpanded = true; direction.BringIntoView(); };
         var exclusions = Field("Исключения · по одному шаблону на строку", string.Join(Environment.NewLine, pair.Exclusions), options); exclusions.AcceptsReturn = true; exclusions.Height = 65;
         options.Children.Add(new TextBlock { Text = "Первый запуск — вручную. Для работы без открытого окна включите автозапуск SITHI.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) });
         var save = ActionContent.Button("Сохранить пару", PackIconKind.Check, true);

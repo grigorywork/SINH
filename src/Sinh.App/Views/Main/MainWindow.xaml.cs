@@ -10,6 +10,9 @@ public partial class MainWindow : SithiWindow
     internal MainWindow(MainViewModel model, WindowsPower? power)
     {
         InitializeComponent(); DataContext = model; coordinator = new SyncCoordinator(model);
+        Welcome.IsVisibleChanged += WindowMotion.PageVisible;
+        ResultPanel.IsVisibleChanged += WindowMotion.PageVisible;
+        PairsFrame.IsVisibleChanged += WindowMotion.PageVisible;
         LayoutViewport.ScrollChanged += (_, e) =>
         {
             if (ReferenceEquals(e.OriginalSource, LayoutViewport) &&

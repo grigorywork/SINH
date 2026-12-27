@@ -15,9 +15,9 @@ public sealed class DirectionWindow : SithiWindow
         Title = Localizer.T("SITHI — выбрать направление");
         Width = 700; Height = 530; MinWidth = 470; MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var panel = new StackPanel { Margin = new Thickness(24, 20, 24, 12) };
-        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var panel = new StackPanel { Margin = new Thickness(24, 20, 24, 0) };
+        var layout = new DockPanel();
+        Content = layout;
         var heading = new DockPanel();
         var warning = ActionContent.Icon(PackIconKind.FileEditOutline, 28);
         warning.SetResourceReference(ForegroundProperty, "WarningInk");
@@ -46,9 +46,9 @@ public sealed class DirectionWindow : SithiWindow
             var from = fromDestination ? destination : source;
             var to = fromDestination ? source : destination;
             var content = new DockPanel();
-            var icon = ActionContent.Icon(usb == null ? PackIconKind.FolderOutline :
-                fromUsb ? PackIconKind.Harddisk : PackIconKind.Monitor, 25);
-            icon.SetResourceReference(ForegroundProperty, "ActionText");
+            FrameworkElement icon = usb == null ? ActionContent.Icon(PackIconKind.FolderOutline, 25) :
+                new DeviceGlyph { Width = 25, Height = 25, Usb = fromUsb };
+            if (usb == null) icon.SetResourceReference(ForegroundProperty, "ActionText");
             icon.HorizontalAlignment = HorizontalAlignment.Center;
             var badge = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 16, 0),
                 Child = icon, VerticalAlignment = VerticalAlignment.Center };
@@ -82,7 +82,7 @@ public sealed class DirectionWindow : SithiWindow
             }
             labels.Children.Add(paths);
             content.Children.Add(labels);
-            var choice = new Button { Content = content, Height = double.NaN, MinHeight = 86, Padding = new Thickness(17, 14, 17, 14),
+            var choice = new Button { Content = content, Height = double.NaN, MinHeight = 86, Padding = new Thickness(17, 10, 17, 10),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 8) };
             choice.SetResourceReference(BorderBrushProperty, "ControlLine");
             choice.SetResourceReference(BackgroundProperty, "Panel");
@@ -96,8 +96,11 @@ public sealed class DirectionWindow : SithiWindow
         Choice(false);
         var later = new Button { Content = "Решить позже", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
         later.SetResourceReference(StyleProperty, "QuietAction");
-        later.Margin = new Thickness(0, 16, 0, 0);
-        panel.Children.Add(later);
+        later.Margin = new Thickness(24, 6, 24, 20);
+        DockPanel.SetDock(later, Dock.Bottom);
+        layout.Children.Add(later);
+        layout.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         ContentRendered += (_, _) => later.Focus();
     }
 }

@@ -1,13 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
-using MaterialDesignThemes.Wpf;
 
 namespace Sinh.App;
 
 /// <summary>One rounded outline around the path, its device and the folder picker.</summary>
 internal sealed class PathField : Border
 {
-    private readonly PackIcon glyph = ActionContent.Icon(PackIconKind.Monitor, 21);
+    private readonly DeviceGlyph glyph = new() { Width = 21, Height = 21 };
 
     internal PathField(TextBox input, Button browse)
     {
@@ -21,7 +20,6 @@ internal sealed class PathField : Border
             IsKeyboardFocusWithin ? "FocusOutline" : "ControlLine");
         var row = new DockPanel();
         Child = row;
-        glyph.SetResourceReference(Control.ForegroundProperty, "ActionText");
         row.Children.Add(glyph);
         DockPanel.SetDock(browse, Dock.Right);
         browse.SetResourceReference(StyleProperty, "LinkAction");
@@ -35,5 +33,5 @@ internal sealed class PathField : Border
         row.Children.Add(input);
     }
 
-    internal void ShowUsb(bool usb) => glyph.Kind = usb ? PackIconKind.Harddisk : PackIconKind.Monitor;
+    internal void ShowUsb(bool usb) => glyph.Usb = usb;
 }

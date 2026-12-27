@@ -36,6 +36,14 @@ internal static class Program
         }
     }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+    internal static async Task WaitForReveal(Window window, UIElement? page = null)
+    {
+        static bool Active(object? content) => content is UIElement target &&
+            DependencyPropertyHelper.GetValueSource(target, UIElement.OpacityProperty).IsAnimated;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (Active(window.Content) || Active(page)) await Task.Delay(20, limit.Token);
+    }
+
     internal static void Capture(Window window, string name)
     {
         window.UpdateLayout();
@@ -44,6 +52,26 @@ internal static class Program
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
         System.IO.Directory.CreateDirectory("artifacts/windows-ui");
         using var file = System.IO.File.Create("artifacts/windows-ui/" + name + ".png"); encoder.Save(file);
+    }
+    private static async Task TestTitleButtons(Window dialog)
+    {
+        async Task Invoke(string name, Func<bool> completed)
+        {
+            var button = (Button)dialog.Template.FindName(name, dialog);
+            Require(button.IsVisible && button.IsEnabled && button.ActualWidth >= 40 && button.ActualHeight >= 40 &&
+                System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(button) &&
+                !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button)), "Invalid caption button: " + name);
+            var peer = new ButtonAutomationPeer(button);
+            ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!completed()) await Task.Delay(20, timeout.Token);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        }
+
+        await Invoke("Maximize", () => dialog.WindowState == WindowState.Maximized);
+        await Invoke("Restore", () => dialog.WindowState == WindowState.Normal);
+        await Invoke("Close", () => !dialog.IsVisible);
+        Console.WriteLine("PASS accessible caption actions maximize, restore and close a real settings window");
     }
     private static async Task<int> RunAsync(Sinh.App.App app)
     {
@@ -77,7 +105,7 @@ internal static class Program
         var mark = (Image)window.Template.FindName("BrandIcon", window);
         Require(window.Icon is BitmapFrame { PixelWidth: 256 } && ReferenceEquals(mark.Source, window.Icon), "The title and window must use the shared SITHI icon");
         Require(window.FindResource("MaterialDesignOutlinedButton") is Style, "Material Design resources missing");
-        Capture(window, "window-frame");
+        window.UpdateLayout();
         Require(window.UseLayoutRounding, "Window layout rounding missing");
         Require(TextOptions.GetTextRenderingMode(window) == TextRenderingMode.Grayscale,
             $"Text rendering mode is {TextOptions.GetTextRenderingMode(window)}");
@@ -115,6 +143,7 @@ internal static class Program
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Glass = false } });
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Console.WriteLine("PASS WPF battery appearance and restoration on AC");
+        await WaitForReveal(window);
         Capture(window, "main-ru");
         var settings = new SettingsWindow(store) { Owner = window }; settings.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         foreach (var expander in Children<Expander>(settings).ToArray()) expander.IsExpanded = true;
@@ -147,8 +176,47 @@ internal static class Program
             var color = ((SolidColorBrush)app.Resources["Surface"]).Color;
             Require(theme == Theme.Dark ? color.R < 80 : color.R > 180, "Theme observer lost after GC");
         }
+        // An existing profile keeps its explicit choices until the user applies the preset.
+        var existing = store.Current.Appearance with
+        {
+            Language = "en", Theme = Theme.Light, Font = "System", Glass = true, Accent = "Purple", Scale = .85
+        };
+        await store.UpdateAsync(s => s with { Appearance = existing });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var existingPairs = store.Current.Pairs;
+        var preset = Children<Button>(settings).Single(b => AutomationProperties.GetName(b) == "SITHI style");
+        preset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        using (var applying = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+        {
+            while (store.Current.Appearance != existing.WithSithiStyle() || ReferenceEquals(expandedSection.Content, sectionContent))
+                await Task.Delay(20, applying.Token);
+        }
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Require(store.Current.Appearance is { Language: "en", Scale: .85, Glass: false, Theme: Theme.Dark } &&
+            ReferenceEquals(existingPairs, store.Current.Pairs) &&
+            Children<Button>(expandedSection).Any(b => AutomationProperties.GetName(b) == "SITHI style" && b.IsEnabled),
+            "Switching to the SITHI style changed protected settings or left the section disabled");
+        await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Language = "ru", Scale = 1 } });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Console.WriteLine("PASS SITHI preset, retained language, scale and profiles");
         settings.Close();
-        var recreated = new SettingsWindow(store) { Owner = window }; recreated.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); recreated.Close();
+        var recreated = new SettingsWindow(store) { Owner = window };
+        recreated.Show();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await WaitForReveal(recreated);
+        foreach (var section in Children<Expander>(recreated))
+        {
+            var header = (System.Windows.Controls.Primitives.ToggleButton)section.Template.FindName("HeaderSite", section);
+            var label = (TextBlock)section.Template.FindName("SectionLabel", section);
+            var icon = (PackIcon)section.Template.FindName("SectionIcon", section);
+            Require(header.ActualWidth >= section.ActualWidth - 4 && label.IsVisible && label.ActualWidth > 100 &&
+                !string.IsNullOrEmpty(label.Text) && Equals(label.Text, section.Header) && Equals(icon.Kind, section.Tag) &&
+                icon.ActualWidth >= 20 && AutomationProperties.GetName(header) == label.Text,
+                $"Clipped settings heading: {section.Header}, header {header.ActualWidth}/{section.ActualWidth}, label '{label.Text}' {label.ActualWidth}, icon {icon.Kind}");
+        }
+        Console.WriteLine("PASS all settings headings, icons and full-width accessible toggles");
+        Capture(recreated, "settings-home-ru");
+        await TestTitleButtons(recreated);
         Console.WriteLine("PASS theme updates after GC and settings-window recreation");
         foreach (var scale in new[] { .85, 1d, 1.15 })
         {

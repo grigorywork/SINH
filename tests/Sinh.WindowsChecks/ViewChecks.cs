@@ -46,7 +46,21 @@ internal static class ViewChecks
             "Last success refreshed the entire list or lost the timestamp");
         Check(first.SourceLabel != first.DestinationLabel && first.DestinationLabel.EndsWith(@"USB\Сметы") &&
             first.Details.Contains(first.DestinationPath) && PairViewModel.CompactPath(@"E:\ПТО") == @"E:\ПТО", "Ambiguous long paths or missing original path");
+        // Exercise real status bindings on temporary profiles without touching a drive.
+        first.Status = "Готово";
+        model.Pairs[1].Status = "Готово";
+        model.Pairs[2].SetStatus("ChangeCount", 3);
+        await Layout(owner);
+        var readyMarks = Program.Children<MaterialDesignThemes.Wpf.PackIcon>(owner)
+            .Count(icon => icon.IsVisible && icon.Kind == MaterialDesignThemes.Wpf.PackIconKind.CheckCircleOutline);
+        Check(readyMarks == 2, "Ready status markers are missing or attached to the wrong rows");
+        await Program.WaitForReveal(owner, (UIElement)owner.FindName("PairsFrame"));
+        var previousHeight = owner.Height;
+        owner.Height = 540;
+        await Layout(owner);
         Program.Capture(owner, "pairs-ru");
+        owner.Height = previousHeight;
+        foreach (var row in model.Pairs) row.Status = "Ручной запуск";
         var editor = new PairWindow(null) { Owner = owner };
         editor.Show();
         await Layout(editor);
@@ -57,10 +71,17 @@ internal static class ViewChecks
         var swap = Program.Children<Button>(editor).Single(b => AutomationProperties.GetName(b) == "Поменять местами");
         swap.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(target.Text == pairs[0].Source && source.SinglePath == pairs[0].Destination &&
-            Program.Children<RadioButton>(editor).Single(b => Equals(b.Content, "USB в источнике")).IsChecked == true, "Swap lost source, destination or USB side");
+            Program.Children<DeviceGlyph>(source).Single().Usb, "Swap lost source, destination or USB side");
         swap.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(Equals(target.ToolTip, target.Text) && Program.Children<TextBox>(source).Any(t => Equals(t.ToolTip, source.SinglePath)), "Missing full path in editor tooltip");
+        Check(Program.Children<PathField>(editor).Count() == 2, "Path fields lost their shared outline");
+        await Program.WaitForReveal(editor);
         Program.Capture(editor, "editor-ru");
+        Program.Children<CheckBox>(editor).Single(b => Equals(b.Content, "При подключении USB")).IsChecked = true;
+        await Layout(editor);
+        Check(Program.Children<Expander>(editor).Single().IsExpanded &&
+            Program.Children<RadioButton>(editor).Single(b => Equals(b.Content, "USB в назначении")).IsChecked == true,
+            "Choosing USB did not expose the selected drive setting");
         source.AddPaths([pairs[1].Source]);
         Check(!swap.IsEnabled, "Multi-source destination could be swapped");
         editor.Close();
@@ -69,6 +90,7 @@ internal static class ViewChecks
         await Layout(direction);
         Check(Program.Children<Button>(direction).Any(b => AutomationProperties.GetName(b) == "С флешки на компьютер" &&
             AutomationProperties.GetHelpText(b) == pairs[0].Destination + " → " + pairs[0].Source), "USB destination direction is wrong");
+        await Program.WaitForReveal(direction);
         Program.Capture(direction, "direction-ru");
         direction.Close();
         foreach (var scale in new[] { 1.25, 1.5, 2.0 })
@@ -77,6 +99,8 @@ internal static class ViewChecks
             ((FrameworkElement)settings.Content).LayoutTransform = new ScaleTransform(scale, scale);
             settings.Show();
             await Layout(settings);
+            Check(!((Button)settings.Template.FindName("SettingsButton", settings)).IsVisible,
+                "Main title actions leaked into a dialog");
             var section = Program.Children<Expander>(settings).Single(e => Equals(e.Header, "Пары папок"));
             section.IsExpanded = true;
             if (scale == 2.0) Thread.Sleep(365); // simulate a delayed first rendering pass
@@ -95,6 +119,7 @@ internal static class ViewChecks
             Check(visible.Top >= -1 && visible.Bottom <= viewport.ActualHeight + 1,
                 $"Actions are outside the viewport at {scale}: {visible}, {viewport.RenderSize}");
             Check(boxes[2].Top == boxes[3].Top, "More button was orphaned");
+            await Program.WaitForReveal(settings, panel);
             Program.Capture(settings, "pairs-layout-" + (int)(scale * 100));
             settings.Close();
         }
@@ -143,6 +168,7 @@ internal static class ViewChecks
             await model.RunSelectionAsync();
             await Layout(owner);
             Check(panel.IsVisible && model.AddedFiles == 12 && model.UpdatedFiles == 6, "Missing optional completion view");
+            await Program.WaitForReveal(owner, panel);
             Program.Capture(owner, "batch-ru");
             Program.Children<Button>(panel).Single(b => Equals(b.Content, "К списку пар")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Layout(owner);

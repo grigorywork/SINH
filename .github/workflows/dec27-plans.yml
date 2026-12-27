@@ -1,13 +1,13 @@
-name: SITHI plan measurement preflight
+name: SITHI five-hour paired optimization measurements
 on:
   push:
-    branches: [audit/sithi-dec27-sample]
+    branches: [audit/sithi-dec27-comparison]
 permissions:
   contents: read
 jobs:
   compare:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -19,25 +19,25 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 577ae68ddf34f7b1f40a20b7e4fa4bf9e88664d7
+          ref: 2e7f673897f89570d4b31bdf02b573c68c0b9953
           path: after
           persist-credentials: false
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           global-json-file: after/global.json
-      - name: Check preflight and matched cases
+      - name: Compare both builds for 18000 measured seconds on the same host
         shell: pwsh
-        run: ./scripts/Compare-Plans.ps1 -Seconds 24 -Span 1
+        run: ./scripts/Compare-Plans.ps1 -Seconds 18000 -Span 15
       - name: Verify measured duration, exact plans, WPF and source commits
         shell: pwsh
         run: |
-          python scripts/Verify-Plans.py evidence --seconds 24 --span 1 --source 577ae68ddf34f7b1f40a20b7e4fa4bf9e88664d7 |
+          python scripts/Verify-Plans.py evidence --seconds 18000 --span 15 --source 2e7f673897f89570d4b31bdf02b573c68c0b9953 |
             Tee-Object -FilePath evidence/verified.json
           if ($LASTEXITCODE) { throw 'Invalid comparison.' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: sithi-dec27-sample
+          name: sithi-dec27-comparison
           path: |
             evidence
             after/artifacts/windows-validation

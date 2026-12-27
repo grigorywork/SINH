@@ -7,6 +7,11 @@ public enum CloseBehavior { Exit, Tray }
 
 public sealed record Appearance
 {
+    public Appearance WithSithiStyle() => this with
+    {
+        Theme = Theme.Dark, Accent = "Theme", Font = "builtin:open_sans", Glass = false
+    };
+
     public string Language { get; init; } = "ru";
     public Theme Theme { get; init; }
     public bool Glass { get; init; }

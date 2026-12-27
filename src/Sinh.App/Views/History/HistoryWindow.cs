@@ -6,7 +6,7 @@ using Sinh.Settings;
 
 namespace Sinh.App;
 
-public sealed class HistoryWindow : Window
+public sealed class HistoryWindow : SithiWindow
 {
     private sealed record HistoryRow(HistoryEntry Entry, string OriginalPath)
     {

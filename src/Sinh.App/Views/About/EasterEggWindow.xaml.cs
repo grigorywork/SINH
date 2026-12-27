@@ -5,7 +5,7 @@ using System.Windows.Media.Animation;
 
 namespace Sinh.App;
 
-public partial class EasterEggWindow : Window
+public partial class EasterEggWindow : SithiWindow
 {
     private bool? animated;
     public EasterEggWindow()

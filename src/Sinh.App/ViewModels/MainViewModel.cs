@@ -37,7 +37,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool DialogOpen => Volatile.Read(ref dialogOpen);
     public Guid? ActivePairId { get; set; }
     public void RefreshCommands() { Add.Refresh(); Edit.Refresh(); Pause.Refresh(); Compare.Refresh(); Sync.Refresh(); Stop.Refresh(); History.Refresh(); Settings.Refresh(); Remove.Refresh(); Raise(nameof(CanEject)); ActivityChanged?.Invoke(); }
-    private const string EmptyHint = "Создайте пару папок. Новые пары запускаются вручную.";
+    private const string EmptyHint = "Можно добавить сразу несколько папок.";
     private string status = EmptyHint;
     private object?[] statusArgs = [];
     private Exception? error;

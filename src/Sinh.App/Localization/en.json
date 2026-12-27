@@ -1,4 +1,10 @@
 {
+  "Свернуть": "Minimize",
+  "Развернуть": "Maximize",
+  "Вернуть размер": "Restore window",
+  "Стиль SITHI": "SITHI style",
+  "Выберите папку на компьютере и папку на флешке.": "Choose a folder on your computer and one on your USB drive.",
+  "Первую синхронизацию вы запустите сами.": "Start the first sync manually.",
   "USB в источнике": "Source on USB",
   "USB в назначении": "Destination on USB",
   "Укажите, где находится USB. Чтобы изменить направление копирования, поменяйте папки местами.": "Select which folder is on USB. To reverse copying, swap the folders.",

@@ -74,9 +74,21 @@ internal static class Program
         var window = new MainWindow(model); app.MainWindow = window;
         window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Require(window.IsLoaded && window.IsVisible, "MainWindow did not load");
-        var mark = (Image)window.FindName("BrandIcon");
+        var mark = (Image)window.Template.FindName("BrandIcon", window);
         Require(window.Icon is BitmapFrame { PixelWidth: 256 } && ReferenceEquals(mark.Source, window.Icon), "The title and window must use the shared SITHI icon");
         Require(window.FindResource("MaterialDesignOutlinedButton") is Style, "Material Design resources missing");
+        Require(window is SithiWindow && window.UseLayoutRounding &&
+            TextOptions.GetTextRenderingMode(window) == TextRenderingMode.Grayscale &&
+            System.Windows.Shell.WindowChrome.GetWindowChrome(window) != null &&
+            window.Template.FindName("SettingsButton", window) is Button { IsVisible: true } settingsButton &&
+            ReferenceEquals(settingsButton.Command, model.Settings) &&
+            System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(settingsButton) &&
+            window.Template.FindName("Close", window) is Button { IsVisible: true } closeButton &&
+            System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(closeButton),
+            "Shared window frame, smoothing, or interactive title buttons are missing");
+        Require(store.Current.Appearance is { Theme: Theme.Dark, Accent: "Theme", Font: "builtin:open_sans" },
+            "New profiles did not receive the SITHI palette and font");
+        Console.WriteLine("PASS SITHI window frame, title actions, text rendering and new profile style");
         Console.WriteLine("PASS WPF main XAML, icon and Material Design runtime resources");
         Require(TransitionAssist.GetDisableTransitions(window) == !WindowMotion.Enabled && RippleAssist.GetIsDisabled(window) == !WindowMotion.Enabled, "Reduced-motion policy did not reach Material Design controls");
         await store.UpdateAsync(s => s with { Appearance = s.Appearance with { Glass = true } });

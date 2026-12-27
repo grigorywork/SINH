@@ -3,10 +3,11 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Sinh.Settings;
+using PackIconKind = MaterialDesignThemes.Wpf.PackIconKind;
 
 namespace Sinh.App;
 
-public sealed partial class SettingsWindow : Window
+public sealed partial class SettingsWindow : SithiWindow
 {
     private readonly SettingsStore store;
     private readonly Func<bool> profileChangesAllowed;
@@ -19,17 +20,16 @@ public sealed partial class SettingsWindow : Window
     {
         this.profileChangesAllowed = profileChangesAllowed ?? (() => true);
         this.getSystemVolumeId = getSystemVolumeId;
-        this.store = store; Title = "SITHI — настройки"; Width = 720; Height = 760; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        this.store = store; Title = "SITHI — настройки"; Width = 720; Height = 640; MinWidth = 520; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var stack = new StackPanel { Margin = new Thickness(24) };
         Content = new ScrollViewer
         {
             Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
-        var heading = new TextBlock { Text = "Настройки", Margin = new Thickness(0, 0, 0, 16) }; heading.SetResourceReference(TextBlock.FontSizeProperty, "DialogTitleFontSize"); stack.Children.Add(heading);
-        void Section(string title, Func<UIElement> build)
+        void Section(string title, PackIconKind glyph, Func<UIElement> build)
         {
-            var expander = new Expander { Header = title };
+            var expander = new Expander { Header = title, Tag = glyph };
             expander.SetResourceReference(StyleProperty, "SettingsSection");
             expander.Expanded += (_, e) =>
             {
@@ -50,10 +50,10 @@ public sealed partial class SettingsWindow : Window
             };
             stack.Children.Add(expander);
         }
-        Section("Внешний вид", AppearancePanel);
-        Section("Пары папок", PairsPanel);
-        Section("История и восстановление", HistoryPanel);
-        Section("Дополнительно", () =>
+        Section("Внешний вид", PackIconKind.PaletteOutline, AppearancePanel);
+        Section("Пары папок", PackIconKind.FolderMultipleOutline, PairsPanel);
+        Section("История и восстановление", PackIconKind.History, HistoryPanel);
+        Section("Дополнительно", PackIconKind.Tune, () =>
         {
             var panel = new StackPanel();
             var showPlan = new CheckBox { Content = "Показывать план при ручной синхронизации", IsChecked = store.Current.ShowPlanBeforeSync, MinHeight = 40 };
@@ -64,7 +64,7 @@ public sealed partial class SettingsWindow : Window
             panel.Children.Add(Text("Копия настроек")); panel.Children.Add(ConfigurationPanel());
             return panel;
         });
-        Section("О программе", () =>
+        Section("О программе", PackIconKind.InformationOutline, () =>
         {
             var about = new StackPanel();
             var identity = new DockPanel();
@@ -81,6 +81,7 @@ public sealed partial class SettingsWindow : Window
         var close = ActionContent.Button("Готово", MaterialDesignThemes.Wpf.PackIconKind.Check, true);
         close.IsCancel = true;
         close.HorizontalAlignment = HorizontalAlignment.Right;
+        close.Margin = new Thickness(0, 4, 0, 4);
         close.Click += (_, _) => { if (IsVisible) Close(); };
         stack.Children.Add(close);
         Closing += async (_, e) =>

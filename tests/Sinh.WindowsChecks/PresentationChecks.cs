@@ -91,7 +91,7 @@ internal static class PresentationChecks
         await store.UpdateAsync(s => s with { Appearance = original }); await Layout(window);
         Console.WriteLine("PASS Graphite and Warm Light themes, rounded list and selected row outline");
         var profiles = store.Current.Pairs;
-        var mark = (Image)window.FindName("BrandIcon");
+        var mark = (Image)window.Template.FindName("BrandIcon", window);
         var icon = window.Icon;
         await store.UpdateAsync(s => s with { CompactPairs = false }); await Layout(window);
         var detailed = Program.Children<ListBoxItem>(list).First(e => e.DataContext == model.Pairs[0]).ActualHeight;

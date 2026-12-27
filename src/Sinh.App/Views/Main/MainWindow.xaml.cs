@@ -1,7 +1,7 @@
 using System.Windows;
 namespace Sinh.App;
 
-public partial class MainWindow : Window
+public partial class MainWindow : SithiWindow
 {
     private readonly SyncCoordinator coordinator;
     private readonly BackgroundScheduler scheduler;

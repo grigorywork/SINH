@@ -91,6 +91,7 @@ internal sealed class AppearanceService : IDisposable
         {
             "Theme" when a.Theme == Theme.Graphite => ColorOf("#66DBCB"),
             "Theme" when a.Theme == Theme.WarmLight => ColorOf("#087977"),
+            "Theme" => ColorOf(dark ? "#67D9FF" : "#006782"),
             "Purple" => ColorOf("#8271E8"),
             "Blue" => ColorOf("#4584E5"),
             "Green" => ColorOf("#39966F"),
@@ -117,7 +118,7 @@ internal sealed class AppearanceService : IDisposable
         {
             Theme.Graphite => ("#1E2429", "#252C33", "#F2F5F5", "#AFBAC3", "#52616B", "#303D42"),
             Theme.WarmLight => ("#F6F3EB", "#FFFEFB", "#242B30", "#585D5C", "#A19C92", "#E2F2ED"),
-            _ when dark => ("#171923", "#222533", "#F0F1F8", "#B2B6CA", "#42465C", "#303544"),
+            _ when dark => ("#181B27", "#222635", "#F2F5FC", "#B6BFD3", "#434D63", "#293346"),
             _ => ("#F5F6FA", "#FFFFFF", "#202235", "#62667D", "#DDE0EA", "#EBEEF7")
         };
         var surface = highContrast ? SystemColors.WindowColor : ColorOf(background);
@@ -132,13 +133,32 @@ internal sealed class AppearanceService : IDisposable
         app.Resources["SuccessInk"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#76E3C0" : "#075E47");
         app.Resources["ActionFill"] = highContrast ? SystemColors.HighlightBrush : Brush(dark ? "#57DDFC" : "#006782");
         app.Resources["ActionInk"] = highContrast ? SystemColors.HighlightTextBrush : Brush(dark ? "#071D2B" : "#FFFFFF");
-        app.Resources["FocusOutline"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#B1D7FF" : "#274874");
+        app.Resources["FocusOutline"] = highContrast ? SystemColors.WindowTextBrush : Brush(dark ? "#AC92FF" : "#274874");
+        void Tone(string name, string light, string night, Brush contrast) =>
+            app.Resources[name] = highContrast ? contrast : Brush(dark ? night : light);
+        Tone("ControlLine", "#7A889F", "#59677C", SystemColors.WindowTextBrush);
+        Tone("ActionLine", "#35809A", "#438BAD", SystemColors.WindowTextBrush);
+        Tone("ActionText", "#006782", "#76DFFF", SystemColors.WindowTextBrush);
+        Tone("BadgeFill", "#D7F1FF", "#213E53", SystemColors.WindowBrush);
+        Tone("SuccessFill", "#DCF5EC", "#153734", SystemColors.WindowBrush);
+        Tone("DangerFill", "#FFF4E4", "#342B25", SystemColors.WindowBrush);
+        Tone("DangerLine", "#A36208", "#BC8B4E", SystemColors.WindowTextBrush);
+        Tone("FieldFill", "#F8FAFE", "#1A1E2B", SystemColors.WindowBrush);
+        if (!highContrast && a.Theme is Theme.WarmLight or Theme.Graphite)
+        {
+            app.Resources["FieldFill"] = app.Resources["Surface"];
+            app.Resources["BadgeFill"] = app.Resources["SelectionSurface"];
+            app.Resources["ActionText"] = Brush(dark ? "#76E5CF" : "#087977");
+            app.Resources["ActionLine"] = Brush(dark ? "#448B83" : "#478773");
+        }
         app.Resources["AppFontFamily"] = FontCatalog.Resolve(a.Font);
         app.Resources["AppFontSize"] = 14 * a.Scale;
-        app.Resources["TitleFontSize"] = 32 * a.Scale;
-        app.Resources["SectionFontSize"] = 20 * a.Scale;
+        app.Resources["LabelFontSize"] = 15 * a.Scale;
+        app.Resources["BodyFontSize"] = 16 * a.Scale;
+        app.Resources["TitleFontSize"] = 20 * a.Scale;
+        app.Resources["SectionFontSize"] = 22 * a.Scale;
         app.Resources["RowTitleFontSize"] = 18 * a.Scale;
-        app.Resources["DialogTitleFontSize"] = 26 * a.Scale;
+        app.Resources["DialogTitleFontSize"] = 27 * a.Scale;
         app.Resources["DeveloperHeroFontSize"] = 28 * a.Scale;
         if (applied == null)
             app.Resources["AppIcon"] = BitmapDecoder.Create(AssetUris.AppIcon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[^1];

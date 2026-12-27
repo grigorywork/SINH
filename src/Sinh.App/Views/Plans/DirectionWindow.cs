@@ -6,7 +6,7 @@ using Sinh.Settings;
 
 namespace Sinh.App;
 
-public sealed class DirectionWindow : Window
+public sealed class DirectionWindow : SithiWindow
 {
     public bool UseDestination { get; private set; }
 

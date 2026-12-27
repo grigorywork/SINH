@@ -6,7 +6,7 @@ using Sinh.Settings;
 
 namespace Sinh.App;
 
-public sealed class GlassWindow : Window
+public sealed class GlassWindow : SithiWindow
 {
     private sealed record Choice(string Key, string Label);
     public Appearance? Result { get; private set; }

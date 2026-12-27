@@ -21,6 +21,23 @@ public sealed partial class SettingsWindow
             }
             panel.Children.Add(pills);
         }
+        var preset = ActionContent.Button("Стиль SITHI", MaterialDesignThemes.Wpf.PackIconKind.PaletteOutline);
+        preset.HorizontalAlignment = HorizontalAlignment.Left;
+        preset.Click += async (_, _) =>
+        {
+            if (panel.Parent is not Expander section) return;
+            preset.IsEnabled = false;
+            try
+            {
+                await store.UpdateAsync(s => s with { Appearance = s.Appearance.WithSithiStyle() });
+                var updated = AppearancePanel();
+                section.Content = updated;
+                Localizer.Attach(updated);
+                status.Text = Localizer.T("Сохранено");
+            }
+            catch (Exception ex) { preset.IsEnabled = true; status.Text = Localizer.Error(ex); }
+        };
+        panel.Children.Add(preset);
         Choices("Язык", new[] { ("Русский", "ru"), ("English", "en") }, a.Language, v => Save(s => s with { Appearance = s.Appearance with { Language = v } }));
         Choices("Тема", new[] { ("Системная", Theme.System), ("Светлая", Theme.Light), ("Тёмная", Theme.Dark),
             ("Графит", Theme.Graphite), ("Тёплый свет", Theme.WarmLight) }, a.Theme, v => Save(s => s with { Appearance = s.Appearance with { Theme = v } }));

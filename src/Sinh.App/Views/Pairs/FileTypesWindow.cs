@@ -5,7 +5,7 @@ using Sinh.Core;
 
 namespace Sinh.App;
 
-internal sealed class FileTypesWindow : Window
+internal sealed class FileTypesWindow : SithiWindow
 {
     private static readonly (string Name, string[] Extensions)[] Types =
     [

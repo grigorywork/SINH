@@ -6,7 +6,7 @@ using PackIconKind = MaterialDesignThemes.Wpf.PackIconKind;
 
 namespace Sinh.App;
 
-public sealed class PlanWindow : Window
+public sealed class PlanWindow : SithiWindow
 {
     public PlanWindow(SyncPlan plan, bool canApply, string? displaySource = null, string? displayDestination = null, IReadOnlyList<SpaceEstimate>? space = null)
     {

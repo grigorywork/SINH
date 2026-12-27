@@ -4,6 +4,7 @@
       <ResourceDictionary.MergedDictionaries>
         <materialDesign:BundledTheme BaseTheme="Light" PrimaryColor="DeepPurple" SecondaryColor="Teal"/>
         <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml"/>
+        <ResourceDictionary Source="/SITHI;component/Controls/WindowFrame.xaml"/>
       </ResourceDictionary.MergedDictionaries>
       <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
       <SolidColorBrush x:Key="Surface" Color="#F5F6FA"/>
@@ -19,16 +20,35 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
+        <Setter Property="Template" Value="{StaticResource WindowFrame}"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+        <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
         <Setter Property="Icon" Value="{DynamicResource AppIcon}"/>
       </Style>
       <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="7"/>
-        <Setter Property="MinHeight" Value="40"/>
-        <Setter Property="MinWidth" Value="48"/>
-        <Setter Property="Padding" Value="14,6"/>
-        <Setter Property="Margin" Value="0,4,8,4"/>
+        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="8"/>
+        <Setter Property="MinHeight" Value="42"/>
+        <Setter Property="MinWidth" Value="42"/>
+        <Setter Property="Height" Value="Auto"/>
+        <Setter Property="Padding" Value="14,7"/>
+        <Setter Property="Margin" Value="0,4,10,4"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource ActionText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ActionLine}"/>
+        <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
+      </Style>
+      <Style x:Key="QuietAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
+      </Style>
+      <Style x:Key="LinkAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Padding" Value="5"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Margin" Value="0"/>
       </Style>
       <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource ActionFill}"/>
@@ -38,15 +58,25 @@
         <Setter Property="Padding" Value="16,8"/>
       </Style>
       <Style TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
-        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="MinHeight" Value="48"/>
         <Setter Property="Padding" Value="10"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
-        <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
+        <Setter Property="FontSize" Value="{DynamicResource LabelFontSize}"/>
+        <Setter Property="materialDesign:TextFieldAssist.TextFieldCornerRadius" Value="9"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
+        <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
       </Style>
       <Style TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
-        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="MinHeight" Value="48"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
-        <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
+        <Setter Property="FontSize" Value="{DynamicResource LabelFontSize}"/>
+        <Setter Property="materialDesign:TextFieldAssist.TextFieldCornerRadius" Value="9"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
+        <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
       </Style>
       <Style TargetType="CheckBox" BasedOn="{StaticResource MaterialDesignCheckBox}">
         <Setter Property="MinHeight" Value="40"/>
@@ -61,30 +91,47 @@
       </Style>
       <Style TargetType="Expander" BasedOn="{StaticResource MaterialDesignExpander}">
         <Setter Property="Margin" Value="0,0,0,12"/>
-        <Setter Property="Padding" Value="12"/>
+        <Setter Property="Padding" Value="16,4,16,12"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="Background" Value="{DynamicResource Panel}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
       </Style>
-      <!-- Avoid scaling the contents of settings through zero on every expand.
-           Keep the Material header and reveal only the opacity of the new content. -->
+      <!-- Reveal content without scaling or distorting its layout. -->
       <Style x:Key="SettingsSection" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Expander">
               <Border CornerRadius="8" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
                 <DockPanel>
-                  <ToggleButton DockPanel.Dock="Top" x:Name="HeaderSite" Content="{TemplateBinding Header}"
-                                Style="{DynamicResource MaterialDesignHorizontalHeaderStyle}"
-                                Foreground="{TemplateBinding Foreground}" Cursor="Hand" Focusable="False"
-                                IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
+                  <ToggleButton DockPanel.Dock="Top" x:Name="HeaderSite" Background="Transparent" MinHeight="50"
+                                Foreground="{TemplateBinding Foreground}" Cursor="Hand" HorizontalContentAlignment="Stretch"
+                                IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                    <ToggleButton.Template>
+                      <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="16,8"><ContentPresenter/></Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource SelectionSurface}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </ToggleButton.Template>
+                    <DockPanel>
+                      <materialDesign:PackIcon x:Name="Chevron" DockPanel.Dock="Right" Kind="ChevronDown" Width="20" Height="20" VerticalAlignment="Center"/>
+                      <materialDesign:PackIcon x:Name="SectionIcon" Kind="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"
+                                               Width="22" Height="22" Margin="0,0,12,0" Foreground="{DynamicResource Muted}"/>
+                      <TextBlock x:Name="SectionLabel" Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{DynamicResource BodyFontSize}"/>
+                    </DockPanel>
+                  </ToggleButton>
                   <ContentPresenter x:Name="PART_Content" Visibility="Collapsed" Margin="{TemplateBinding Padding}"/>
                 </DockPanel>
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsExpanded" Value="True">
+                  <Setter TargetName="Chevron" Property="Kind" Value="ChevronUp"/>
+                  <Setter TargetName="SectionIcon" Property="Foreground" Value="{DynamicResource ActionText}"/>
+                  <Setter TargetName="SectionLabel" Property="FontWeight" Value="SemiBold"/>
                   <Setter TargetName="PART_Content" Property="Visibility" Value="Visible"/>
                 </Trigger>
               </ControlTemplate.Triggers>
@@ -99,7 +146,13 @@
       <Style TargetType="DataGrid" BasedOn="{StaticResource MaterialDesignDataGrid}">
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
-        <Setter Property="MinRowHeight" Value="40"/>
+        <Setter Property="MinRowHeight" Value="48"/>
+        <Setter Property="Background" Value="{DynamicResource Panel}"/>
+        <Setter Property="RowBackground" Value="{DynamicResource Panel}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Line}"/>
       </Style>
     </ResourceDictionary>
   </Application.Resources>

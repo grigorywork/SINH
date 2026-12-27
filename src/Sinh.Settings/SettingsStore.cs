@@ -9,7 +9,8 @@ public sealed class SettingsStore : IDisposable
     private readonly SemaphoreSlim gate = new(1);
     private readonly object pendingLock = new();
     private readonly List<Task> pending = [];
-    private AppSettings current = new();
+    // Only fresh profiles use the new palette. Deserialization keeps existing preferences.
+    private AppSettings current = new() { Appearance = new Appearance().WithSithiStyle() };
     private bool preserveBackup;
     public AppSettings Current => Volatile.Read(ref current);
     public string? RecoveryMessage { get; private set; }

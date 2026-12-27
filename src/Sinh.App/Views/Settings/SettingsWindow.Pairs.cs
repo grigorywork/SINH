@@ -19,6 +19,8 @@ public sealed partial class SettingsWindow
             MinHeight = 40,
             Margin = new Thickness(0, 0, 0, 4)
         };
+        TextFieldAssist.SetHasLeadingIcon(picker, true);
+        TextFieldAssist.SetLeadingIcon(picker, PackIconKind.FolderOutline);
         System.Windows.Automation.AutomationProperties.SetName(picker, Localizer.T("Пары папок"));
         picker.DropDownOpened += (_, _) =>
         {

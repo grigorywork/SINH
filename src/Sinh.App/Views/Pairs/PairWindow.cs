@@ -8,7 +8,7 @@ using Sinh.Settings;
 
 namespace Sinh.App;
 
-public sealed class PairWindow : Window
+public sealed class PairWindow : SithiWindow
 {
     public IReadOnlyList<FolderPair> Results { get; private set; } = [];
     public PairWindow(FolderPair? original, IReadOnlyList<FolderPair>? existing = null)

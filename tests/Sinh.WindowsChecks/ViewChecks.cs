@@ -159,7 +159,7 @@ internal static class ViewChecks
         finally { model.RunPair = run; }
         await store.UpdateAsync(s => s with { Pairs = [], GroupPairs = true, Appearance = original });
         await Layout(owner);
-        Check(model.Status == Localizer.T("Создайте пару папок. Новые пары запускаются вручную."), "Removing all pairs left stale guidance");
+        Check(model.Status == Localizer.T("Можно добавить сразу несколько папок."), "Removing all pairs left stale guidance");
         Console.WriteLine("PASS first run, source swap, grouped safety, USB direction, 125/150/200 layout transforms, tray-only default and optional summary");
     }
 }

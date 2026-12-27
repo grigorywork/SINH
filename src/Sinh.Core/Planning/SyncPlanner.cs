@@ -43,8 +43,8 @@ public sealed class SyncPlanner
             _ => throw new ArgumentOutOfRangeException(nameof(request.Mode))
         };
         var operations = new List<Operation>();
-        if (request.Mode == SyncMode.TwoWay) operations.AddRange(OperationPlanner.Build(a, desired.Entries));
-        operations.AddRange(OperationPlanner.Build(b, desired.Entries));
+        if (request.Mode == SyncMode.TwoWay) OperationPlanner.Append(operations, a, desired.Entries);
+        OperationPlanner.Append(operations, b, desired.Entries);
         return new(request, a, b, operations, desired.Conflicts, baseline != null && !b.SameContent(baseline.Destination), fingerprint)
         {
             SourceBytes = a.Entries.Values.Where(e => !e.Directory).Sum(e => e.Length),

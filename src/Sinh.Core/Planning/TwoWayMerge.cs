@@ -8,10 +8,13 @@ internal static class TwoWayMerge
         var bi = b.Entries.Values.ToDictionary(e => e.RelativePath, StringComparer.OrdinalIgnoreCase);
         var ba = baseline?.Source.Entries.Values.ToDictionary(e => e.RelativePath, StringComparer.OrdinalIgnoreCase) ?? new(StringComparer.OrdinalIgnoreCase);
         var bb = baseline?.Destination.Entries.Values.ToDictionary(e => e.RelativePath, StringComparer.OrdinalIgnoreCase) ?? new(StringComparer.OrdinalIgnoreCase);
-        var desired = new Dictionary<string, DesiredVersion>(StringComparer.Ordinal);
+        var capacity = Math.Max(ai.Count, bi.Count);
+        var desired = new Dictionary<string, DesiredVersion>(capacity, StringComparer.Ordinal);
         var conflicts = new List<Conflict>();
-        var names = ai.Keys.Concat(bi.Keys).Concat(ba.Keys).Concat(bb.Keys).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p.Length).ToArray();
-        var reserved = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Reserve names from both snapshots and both baselines before choosing any conflict name.
+        var reserved = new HashSet<string>(capacity, StringComparer.OrdinalIgnoreCase);
+        var names = ai.Keys.Concat(bi.Keys).Concat(ba.Keys).Concat(bb.Keys)
+            .Where(reserved.Add).OrderBy(p => p.Length).ToArray();
         string Alternative(string path, string hash)
         {
             var ext = Path.GetExtension(path); var stem = path[..^ext.Length];
@@ -35,14 +38,13 @@ internal static class TwoWayMerge
         foreach (var path in names)
         {
             var av = ai.GetValueOrDefault(path); var bv = bi.GetValueOrDefault(path);
-            if (preservedSourceDirectories.Any(parent => path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            if (preservedSourceDirectories.Count > 0 && IsPreservedChild(path, preservedSourceDirectories))
             {
                 Put(av, a.Root);
                 continue;
             }
             // Preserve entire alternate B subtree for a file/directory collision.
-            var redirect = redirects.Keys.Where(k => path.StartsWith(k + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).OrderByDescending(k => k.Length).FirstOrDefault();
-            if (redirect != null && bv != null)
+            if (bv != null && redirects.Count > 0 && ClosestRedirect(path, redirects) is { } redirect)
             {
                 var renamed = redirects[redirect] + bv.RelativePath[redirect.Length..];
                 desired[renamed] = new(bv with { RelativePath = renamed }, b.Root, bv.RelativePath);
@@ -76,9 +78,16 @@ internal static class TwoWayMerge
         TreePolicy.PreserveContainers(desired, a, b);
         var directories = desired.Values.Where(v => v.Entry.Directory).ToDictionary(v => v.Entry.RelativePath, StringComparer.OrdinalIgnoreCase);
         var files = desired.Values.Where(v => !v.Entry.Directory).Select(v => v.Entry.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var needsNormalization = false;
         foreach (var value in desired.Values.ToArray())
         {
-            var parent = Path.GetDirectoryName(value.Entry.RelativePath);
+            var path = value.Entry.RelativePath;
+            var parent = Path.GetDirectoryName(path);
+            // The operation planner orders changes by length. A second tree is only
+            // needed if combining a path with its chosen parent can change spelling.
+            if (!needsNormalization && !string.IsNullOrEmpty(parent))
+                needsNormalization = !directories.TryGetValue(parent, out var directory) ||
+                    !HasExactParent(path, directory.Entry.RelativePath);
             while (!string.IsNullOrEmpty(parent))
             {
                 if (files.Contains(parent)) throw new IOException("Неоднозначный конфликт структуры папок: " + parent);
@@ -90,15 +99,44 @@ internal static class TwoWayMerge
                 parent = Path.GetDirectoryName(parent);
             }
         }
-        var normalized = new Dictionary<string, DesiredVersion>(StringComparer.Ordinal);
+        if (!needsNormalization) return new(desired, conflicts);
+
+        var normalized = new Dictionary<string, DesiredVersion>(desired.Count, StringComparer.Ordinal);
         foreach (var value in desired.Values.OrderBy(v => v.Entry.RelativePath.Length))
         {
             var path = value.Entry.RelativePath; var parent = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(parent) && directories.TryGetValue(parent, out var canonical)) path = Path.Combine(canonical.Entry.RelativePath, Path.GetFileName(path));
-            var canonicalValue = value with { Entry = value.Entry with { RelativePath = path } };
+            var canonicalValue = path == value.Entry.RelativePath
+                ? value : value with { Entry = value.Entry with { RelativePath = path } };
             normalized[path] = canonicalValue;
             if (canonicalValue.Entry.Directory) directories[path] = canonicalValue;
         }
         return new(normalized, conflicts);
+    }
+
+    private static bool HasExactParent(string path, string parent)
+    {
+        var name = Path.GetFileName(path.AsSpan());
+        return !name.IsEmpty && !Path.IsPathRooted(name) && path.Length == parent.Length + 1 + name.Length &&
+            path[parent.Length] == Path.DirectorySeparatorChar && path.StartsWith(parent, StringComparison.Ordinal);
+    }
+
+    private static bool IsChild(string path, string parent) =>
+        path.Length > parent.Length && path[parent.Length] == Path.DirectorySeparatorChar &&
+        path.StartsWith(parent, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPreservedChild(string path, HashSet<string> directories)
+    {
+        foreach (var parent in directories)
+            if (IsChild(path, parent)) return true;
+        return false;
+    }
+
+    private static string? ClosestRedirect(string path, Dictionary<string, string> redirects)
+    {
+        string? closest = null;
+        foreach (var parent in redirects.Keys)
+            if ((closest == null || parent.Length > closest.Length) && IsChild(path, parent)) closest = parent;
+        return closest;
     }
 }

@@ -8,6 +8,38 @@ internal static class ComparisonChecks
         {
             var root = Path.Combine(temp, Guid.NewGuid().ToString("N")); var a = Path.Combine(root, "A"); var b = Path.Combine(root, "B"); Directory.CreateDirectory(a); Directory.CreateDirectory(b); return (a, b);
         }
+        await check("sparse mirror preserves equal-length order, parent dependencies and folder sizes", () =>
+        {
+            var (a, b) = Roots();
+            static Entry Dir(string path) => new(path, true, 0, "", DateTime.UnixEpoch);
+            static Entry Doc(string path, long bytes) => new(path, false, bytes, "test", DateTime.UnixEpoch);
+            var nested = Path.Combine("new", "sub");
+            var first = Path.Combine(nested, "b");
+            var second = Path.Combine(nested, "a");
+            var old1 = Path.Combine("old", "z");
+            var old2 = Path.Combine("old", "w");
+            var keep = Doc("untouched.xlsx", 100);
+            var source = TreeSnapshot.Create(a, [Doc(first, 6), keep, Dir(nested), Doc(second, 4), Dir("new")]);
+            var target = TreeSnapshot.Create(b, [Dir("old"), Doc(old1, 7), keep, Doc(old2, 2)]);
+            var plan = new SyncPlanner().Build(new(Guid.NewGuid(), a, b, SyncMode.Mirror, true), source, target);
+            require(plan.Operations.Select(o => o.RelativePath).SequenceEqual([old1, old2, "old", "new", nested, first, second]),
+                "Delete children first, create parents first and keep insertion order for ties");
+            require(plan.Operations.Select(o => o.DisplayBytes).SequenceEqual([7L, 2, 9, 10, 10, 6, 4]) &&
+                plan.SourceBytes == 110 && plan.DestinationBytes == 109 && plan.CopyBytes == 10,
+                "Filtering unchanged paths lost file or directory totals");
+            return Task.CompletedTask;
+        });
+        await check("nested internal files and Office locks stay excluded without hiding similarly named folders", async () =>
+        {
+            var (a, b) = Roots();
+            var folder = Directory.CreateDirectory(Path.Combine(a, "~$ПТО")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(folder, "~$report.xlsx"), "lock");
+            await File.WriteAllTextAsync(Path.Combine(folder, $".sinh-package-{Guid.NewGuid():N}.tmp"), "staging");
+            await File.WriteAllTextAsync(Path.Combine(folder, "report.xlsx"), "saved");
+            var plan = await new ComparisonService().CompareAsync(new(Guid.NewGuid(), a, b));
+            require(plan.Operations.Select(o => o.RelativePath).SequenceEqual(["~$ПТО", Path.Combine("~$ПТО", "report.xlsx")]) &&
+                plan.SkippedPaths.Count == 2, "Nested file filter changed");
+        });
         await check("compare is read-only; updates preserve destination extras", async () =>
         {
             var (a, b) = Roots(); await File.WriteAllTextAsync(Path.Combine(a, "новый 🌊.txt"), "new"); await File.WriteAllTextAsync(Path.Combine(b, "keep.txt"), "keep");

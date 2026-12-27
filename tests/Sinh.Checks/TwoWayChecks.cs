@@ -9,6 +9,36 @@ internal static class TwoWayChecks
             var root = Path.Combine(temp, Guid.NewGuid().ToString("N")); var a = Path.Combine(root, "A"); var b = Path.Combine(root, "B"); Directory.CreateDirectory(a); Directory.CreateDirectory(b); return (a, b, new(Path.Combine(root, "data")), new(Guid.NewGuid(), a, b, SyncMode.TwoWay, deletes));
         }
         async Task<ConfirmedState> Apply(SyncRequest r, StateStore store, ConfirmedState? state = null) => await new SyncExecutor(store).ApplyAsync(await new ComparisonService().CompareAsync(r, state));
+        await check("two-way conflicts reserve names found only in the baseline or later in the scan", () =>
+        {
+            var (a, b, _, request) = Setup();
+            static Entry FileEntry(string name, char hash) => new(name, false, 1, new string(hash, 64), DateTime.UnixEpoch);
+            var left = TreeSnapshot.Create(a, [FileEntry("note.txt", 'A')]);
+            var right = TreeSnapshot.Create(b, [FileEntry("note.txt", 'B'), FileEntry("Note (USB-BBBBBBBB-2).txt", 'C')]);
+            var prior = new ConfirmedState(SyncPlanner.Fingerprint(request),
+                TreeSnapshot.Create(a, [FileEntry("note (USB-BBBBBBBB).txt", 'D')]), TreeSnapshot.Create(b, []), DateTimeOffset.UnixEpoch);
+            var plan = new SyncPlanner().Build(request, left, right, prior);
+            var alternate = plan.Operations.Where(o => o.RelativePath == "note (USB-BBBBBBBB-3).txt").ToArray();
+            require(alternate.Length == 2 && alternate.All(o => o.SourceRoot == b && o.SourceRelativePath == "note.txt"),
+                "Conflict path collided with a reserved name or referred to the wrong source");
+            return Task.CompletedTask;
+        });
+        await check("two-way conflict redirects descendants only and keeps canonical parent spelling", () =>
+        {
+            var (a, b, _, request) = Setup();
+            static Entry Folder(string name) => new(name, true, 0, "", DateTime.UnixEpoch);
+            static Entry Doc(string name) => new(name, false, 1, "content", DateTime.UnixEpoch);
+            var child = Path.Combine("item", "sub", "file");
+            var neighbor = Path.Combine("ITEM2", "report");
+            var source = TreeSnapshot.Create(a, [Doc("item"), Folder("Item2")]);
+            var target = TreeSnapshot.Create(b, [Folder("item"), Folder(Path.Combine("item", "sub")), Doc(child), Folder("ITEM2"), Doc(neighbor)]);
+            var plan = new SyncPlanner().Build(request, source, target);
+            require(plan.Operations.Any(o => o.Root == a && o.SourceRelativePath == child &&
+                o.RelativePath == Path.Combine("item (USB-folder)", "sub", "file")), "Subtree lost during file/directory conflict");
+            require(plan.Operations.Any(o => o.Root == a && o.SourceRelativePath == neighbor &&
+                o.RelativePath == Path.Combine("Item2", "report")), "Neighbor redirected or parent spelling lost");
+            return Task.CompletedTask;
+        });
         await check("two-way first union and repeat", async () =>
         {
             var (a, b, store, r) = Setup(); await File.WriteAllTextAsync(Path.Combine(a, "pc"), "a"); await File.WriteAllTextAsync(Path.Combine(b, "usb"), "b"); var state = await Apply(r, store);

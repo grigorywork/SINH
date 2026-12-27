@@ -4,12 +4,15 @@ internal static class OneWayMerge
 {
     internal static DesiredTree Build(SyncRequest request, TreeSnapshot a, TreeSnapshot b)
     {
-        var desired = new Dictionary<string, DesiredVersion>(StringComparer.Ordinal);
-        if (request.Mode == SyncMode.Updates || !request.AllowDeletes)
+        var keepExtras = request.Mode == SyncMode.Updates || !request.AllowDeletes;
+        var capacity = keepExtras ? Math.Max(a.Entries.Count, b.Entries.Count) : a.Entries.Count;
+        var desired = new Dictionary<string, DesiredVersion>(capacity, StringComparer.Ordinal);
+        if (keepExtras)
             foreach (var e in b.Entries.Values) desired.Add(e.RelativePath, new(e, b.Root, e.RelativePath));
         TreePolicy.PreserveContainers(desired, b);
         var protectedParents = TreePolicy.ProtectedParents(a, b);
-        var aliases = desired.Keys.ToDictionary(path => path, path => path, StringComparer.OrdinalIgnoreCase);
+        var aliases = new Dictionary<string, string>(capacity, StringComparer.OrdinalIgnoreCase);
+        foreach (var path in desired.Keys) aliases.Add(path, path);
         var destination = b.Entries.Values.ToDictionary(e => e.RelativePath, StringComparer.OrdinalIgnoreCase);
         var conflicts = new List<Conflict>();
         foreach (var e in a.Entries.Values.OrderBy(e => e.RelativePath.Length))
@@ -25,7 +28,8 @@ internal static class OneWayMerge
             if (aliases.TryGetValue(e.RelativePath, out var old) && old != e.RelativePath)
             {
                 if (protectedParents.Contains(old)) throw new IOException("Изменение регистра затрагивает каталог с исключёнными данными: " + old);
-                var children = desired.Keys.Where(k => k.StartsWith(old + Path.DirectorySeparatorChar, StringComparison.Ordinal)).ToArray();
+                var prefix = old + Path.DirectorySeparatorChar;
+                var children = desired.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
                 foreach (var child in children)
                 {
                     var value = desired[child]; desired.Remove(child); aliases.Remove(child);
@@ -38,7 +42,8 @@ internal static class OneWayMerge
             {
                 if (protectedParents.Contains(e.RelativePath)) throw new IOException("Замена затрагивает каталог с исключёнными данными: " + e.RelativePath);
                 if (!request.AllowDeletes) throw new IOException("Файл и папка имеют одинаковое имя; для замены требуется явное разрешение удалений: " + e.RelativePath);
-                foreach (var key in desired.Keys.Where(k => k.StartsWith(e.RelativePath + Path.DirectorySeparatorChar, StringComparison.Ordinal)).ToArray()) { desired.Remove(key); aliases.Remove(key); }
+                var prefix = e.RelativePath + Path.DirectorySeparatorChar;
+                foreach (var key in desired.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray()) { desired.Remove(key); aliases.Remove(key); }
             }
             desired[e.RelativePath] = new(e, a.Root, e.RelativePath); aliases[e.RelativePath] = e.RelativePath;
         }

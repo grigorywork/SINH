@@ -96,8 +96,8 @@ internal sealed class ConfigurationBackups : IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
-    private static void ReportError(Exception ex) => _ = System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-        ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.Error(ex), "error"));
+    private static void ReportError(Exception ex) => DesktopUi.Post(() =>
+        DesktopUi.Notify("Ошибка", Localizer.Error(ex), "error"));
 
     public void Dispose()
     {

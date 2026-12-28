@@ -1,5 +1,3 @@
-using System.Windows;
-
 namespace Sinh.App;
 
 public sealed partial class MainViewModel
@@ -18,9 +16,8 @@ public sealed partial class MainViewModel
 
     internal Task EditFileTypesAsync(PairViewModel row) => RunPairOptionAsync(async () =>
     {
-        var window = new FileTypesWindow(row.Pair.IncludedExtensions) { Owner = System.Windows.Application.Current.MainWindow };
-        if (window.ShowDialog() != true) return;
-        var selection = window.Selection;
+        var selection = await DesktopUi.Types(row.Pair.IncludedExtensions);
+        if (selection == null) return;
         if (selection.SequenceEqual(row.Pair.IncludedExtensions, StringComparer.OrdinalIgnoreCase)) return;
         await Store.UpdateAsync(s => s with
         {
@@ -39,16 +36,16 @@ public sealed partial class MainViewModel
         finally { dialogOpen = false; RefreshCommands(); }
     }
 
-    internal void OpenMirrorHistory(PairViewModel row, Sinh.Core.MirrorRun mirror)
+    internal Task OpenMirrorHistory(PairViewModel row, Sinh.Core.MirrorRun mirror)
     {
-        if (CanEditPairOptions) ShowModal(new HistoryWindow(row.Pair, Store.Current.HistoryLimitMiB * 1048576, mirror));
+        return CanEditPairOptions ? ShowModal(() => DesktopUi.History(row.Pair, Store.Current.HistoryLimitMiB * 1048576, mirror)) : Task.CompletedTask;
     }
 
     private async Task RemoveSelectedAsync()
     {
         if (Selected is not { } row) return;
         dialogOpen = true; RefreshCommands();
-        try { await FolderPairRemoval.RemoveAsync(System.Windows.Application.Current.MainWindow, Store, row.Pair); }
+        try { await DesktopUi.Remove(Store, row.Pair); }
         finally { dialogOpen = false; RefreshCommands(); }
     }
 }

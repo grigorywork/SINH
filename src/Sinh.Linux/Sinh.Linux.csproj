@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+    <AssemblyName>SITHI</AssemblyName>
+    <RootNamespace>Sinh.App</RootNamespace>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinh.LinuxChecks" />
+    <ProjectReference Include="../Sinh.Core/Sinh.Core.csproj" />
+    <ProjectReference Include="../Sinh.Settings/Sinh.Settings.csproj" />
+    <PackageReference Include="Avalonia.X11" Version="[11.3.24]" />
+    <PackageReference Include="Avalonia.Skia" Version="[11.3.24]" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="[11.3.24]" />
+    <PackageReference Include="Material.Icons.Avalonia" Version="[2.4.1]" />
+    <AvaloniaResource Include="../Sinh.App/Assets/Fonts/**/*.ttf" Link="Fonts/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../Sinh.App/Assets/Fonts/**/LICENSE*" Link="Licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../Sinh.App/Assets/sithi.ico" LogicalName="sithi.ico" />
+    <EmbeddedResource Include="../Sinh.App/Localization/en.json" LogicalName="Sinh.App.Localization.en.json" />
+    <Compile Include="../Sinh.App/Views/Main/MainWindow.Transfer.cs;../Sinh.App/Infrastructure/Observable.cs;../Sinh.App/ViewModels/MainViewModel*.cs;../Sinh.App/ViewModels/PairViewModel.cs;../Sinh.App/ViewModels/FolderGroup.cs;../Sinh.App/Services/Localizer.Common.cs;../Sinh.App/Services/SyncCoordinator.cs;../Sinh.App/Services/FolderPairDraft.cs;../Sinh.App/Platform/Windows/HistoryTarget.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Sinh.App/Services/BackgroundScheduler.cs;../Sinh.App/Services/FolderWatchers.cs;../Sinh.App/Services/PairBoundaries.cs;../Sinh.App/Services/TransferPreparation.cs;../Sinh.App/Services/ConfigurationBackups.cs;../Sinh.App/Services/SyncFailureReport.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

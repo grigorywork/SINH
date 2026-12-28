@@ -1,4 +1,3 @@
-using System.Windows;
 using Sinh.Core;
 
 namespace Sinh.App;
@@ -25,7 +24,7 @@ internal sealed class SyncCoordinator : IDisposable
         model.SelectionSynchronized += NotifySelectionSynchronized;
     }
     private static void NotifySelectionSynchronized(int count) =>
-        ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("SynchronizedPairs", count), "success");
+        DesktopUi.Notify("Всё синхронизировано", Localizer.Format("SynchronizedPairs", count), "success");
     private void ReportHistoryCapacity(HistoryCapacity capacity)
     {
         if (!capacity.NearLimit)
@@ -37,11 +36,11 @@ internal sealed class SyncCoordinator : IDisposable
         warnedHistoryLimit = capacity.LimitBytes;
         var message = Localizer.Format(capacity.WouldExceed ? "HistoryWouldExceed" : "HistoryNearLimit",
             Localizer.FileSize(capacity.UsedBytes), Localizer.FileSize(capacity.LimitBytes), Localizer.FileSize(capacity.IncomingBytes));
-        ((App)System.Windows.Application.Current).Notify("История и восстановление", message, "warning");
+        DesktopUi.Notify("История и восстановление", message, "warning");
     }
     private void SettingsChanged(object? sender, Sinh.Settings.AppSettings settings)
     {
-        System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        DesktopUi.Post(() =>
         {
             if (model.ActivePairId is { } id && model.Store.Current.Pairs.FirstOrDefault(p => p.Id == id)?.Paused == true) cancellation?.Cancel();
         });
@@ -91,7 +90,7 @@ internal sealed class SyncCoordinator : IDisposable
             if (!apply)
             {
                 var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
-                CancelableDialog.Show(new PlanWindow(plan, false, resolved.Source, resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token);
+                await DesktopUi.Plan(plan, false, resolved.Source, resolved.Destination, space, cts.Token);
                 return SyncRunResult.Completed;
             }
             if (automatic && baseline != null && baseline.Fingerprint == plan.Fingerprint &&
@@ -105,14 +104,14 @@ internal sealed class SyncCoordinator : IDisposable
             var reversed = false;
             if (PlanReviewPolicy.RequiresDirection(plan))
             {
-                ((App)System.Windows.Application.Current).ShowMain();
-                ((App)System.Windows.Application.Current).Notify("Изменения в копии", pair.Name, "conflict");
+                DesktopUi.ShowMain();
+                DesktopUi.Notify("Изменения в копии", pair.Name, "conflict");
                 // Local pairs also have volume IDs. Use USB labels only after checking the device.
                 var usb = SafeEject.VolumeOf(resolved) != null &&
                     await Task.Run(() => SafeEject.ConnectedTargets([resolved]).Length == 1, cts.Token);
-                var direction = new DirectionWindow(resolved.Source, resolved.Destination, usb ? resolved.UsbSide : null);
-                if (CancelableDialog.Show(direction, System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
-                if (direction.UseDestination)
+                var direction = await DesktopUi.Direction(resolved.Source, resolved.Destination, usb ? resolved.UsbSide : null, cts.Token);
+                if (direction == null) return SyncRunResult.Skipped;
+                if (direction.Value)
                 {
                     reversed = true;
                     var reverse = request.ReverseDirection();
@@ -121,14 +120,14 @@ internal sealed class SyncCoordinator : IDisposable
             }
             if (plan.Operations.Count > 0 && PlanReviewPolicy.RequiresReview(plan, automatic, resolved.ApprovedRoots, model.Store.Current.ShowPlanBeforeSync))
             {
-                ((App)System.Windows.Application.Current).ShowMain();
+                DesktopUi.ShowMain();
                 var space = await Task.Run(() => StorageSpace.ForPlan(plan), cts.Token);
-                if (CancelableDialog.Show(new PlanWindow(plan, true, reversed ? resolved.Destination : resolved.Source, reversed ? resolved.Source : resolved.Destination, space), System.Windows.Application.Current.MainWindow, cts.Token) != true) return SyncRunResult.Skipped;
+                if (await DesktopUi.Plan(plan, true, reversed ? resolved.Destination : resolved.Source, reversed ? resolved.Source : resolved.Destination, space, cts.Token) != true) return SyncRunResult.Skipped;
             }
             stage = "Применение";
             pair.Status = "Копирование…";
             var settings = model.Store.Current;
-            Func<bool> mounted = () => WindowsVolumes.ContextMatches(resolved);
+            var mounted = await Task.Run(() => WindowsVolumes.ContextGuard(resolved), cts.Token);
             var preparation = await Task.Run(() =>
                 TransferPreparation.Analyze(plan.Operations, WindowsVolumes.GetLimits, cts.Token), cts.Token);
             var archive = settings.ArchiveSmallFiles ? new ArchiveTransferOptions(settings.ArchiveMinimumFiles, settings.ArchiveMinimumMiB * 1048576L) : null;
@@ -162,13 +161,13 @@ internal sealed class SyncCoordinator : IDisposable
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
-                ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.T("Отчёт запуска сохранить не удалось.") + " " + ex.Message, "error");
+                DesktopUi.Notify("Ошибка", Localizer.T("Отчёт запуска сохранить не удалось.") + " " + ex.Message, "error");
             }
             if (!automatic) model.RecordTransfer(pair, state.ConfirmedAt, preparation.Added, preparation.Updated, preparation.Deleted);
             model.ResetSelectionStatus();
             pair.Status = "Готово";
             if (automatic && plan.Operations.Count > 0)
-                ((App)System.Windows.Application.Current).Notify("Всё синхронизировано", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
+                DesktopUi.Notify("Всё синхронизировано", Localizer.Format("PairOperations", pair.Name, plan.Operations.Count), "success");
             return SyncRunResult.Completed;
         }
         catch (OperationCanceledException)
@@ -182,7 +181,7 @@ internal sealed class SyncCoordinator : IDisposable
             pair.Status = "Ошибка";
             var details = await SyncFailureReport.CaptureAsync(stateStore.DirectoryPath, configured ?? pair.Pair, resolved, stage, ex, model.Store.Current.LogDays);
             model.SetError(ex, details);
-            ((App)System.Windows.Application.Current).Notify("Ошибка", Localizer.Error(ex), "error");
+            DesktopUi.Notify("Ошибка", Localizer.Error(ex), "error");
         }
         finally
         {

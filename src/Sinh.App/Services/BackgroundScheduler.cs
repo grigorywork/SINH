@@ -23,6 +23,7 @@ internal sealed class BackgroundScheduler : IDisposable
     private sealed class Schedule : IDisposable
     {
         internal FolderPair? Resolved;
+        internal (ulong, ulong) MountNumbers;
         private long lastAttemptTicks = long.MinValue;
         internal TimeSpan NextProbe;
         internal TimeSpan NextWatchAttempt;
@@ -397,6 +398,14 @@ internal sealed class BackgroundScheduler : IDisposable
             return;
         }
 
+        var currentMounts = WindowsVolumes.MountNumbers(available);
+        if (previous != null && currentMounts != schedule.MountNumbers)
+        {
+            // A Linux unmount/remount can arrive as one event, with both paths unchanged.
+            previous = null;
+            schedule.Dispose();
+        }
+        schedule.MountNumbers = currentMounts;
         if (pair.AutoOnConnect && (previous?.Source != available.Source || previous.Destination != available.Destination))
         {
             schedule.ConnectionPending = true;
@@ -425,8 +434,7 @@ internal sealed class BackgroundScheduler : IDisposable
         {
             if (disposed) throw new IOException("Дождитесь завершения проверки носителей и повторите извлечение.");
             var affected = schedules.Values.Where(schedule => schedule.Resolved is { } pair &&
-                (drives.Contains(Path.GetPathRoot(pair.Source), StringComparer.OrdinalIgnoreCase) ||
-                 drives.Contains(Path.GetPathRoot(pair.Destination), StringComparer.OrdinalIgnoreCase))).ToArray();
+                WindowsVolumes.AffectedByEject(pair, drives)).ToArray();
             foreach (var schedule in affected)
             {
                 schedule.Dispose();

@@ -14,6 +14,10 @@ internal static class WindowsVolumes
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetVolumeInformation(string root, StringBuilder? name, uint nameLength, out uint serial, out uint maxComponent, out uint flags, StringBuilder fileSystem, uint fsLength);
+    internal static (ulong, ulong) MountNumbers(FolderPair pair) => default;
+    internal static bool AffectedByEject(FolderPair pair, IReadOnlyList<string> drives) =>
+        drives.Contains(Path.GetPathRoot(pair.Source), StringComparer.OrdinalIgnoreCase) ||
+        drives.Contains(Path.GetPathRoot(pair.Destination), StringComparer.OrdinalIgnoreCase);
     internal sealed record Limits(long MaxFileBytes, int MaxComponentLength, bool ReadOnly);
     internal static Limits GetLimits(string path)
     {
@@ -81,6 +85,7 @@ internal static class WindowsVolumes
             ? string.Equals(root, stable, StringComparison.OrdinalIgnoreCase) && Directory.Exists(root)
             : Identity(root) == expected;
     }
+    internal static Func<bool> ContextGuard(FolderPair pair) => () => ContextMatches(pair);
     internal static bool ContextMatches(FolderPair pair) => (pair.SourceVolumeId is not { } a || IsStillMounted(a, pair.Source)) && (pair.UsbId is not { } b || IsStillMounted(b, pair.Destination));
     internal static bool IdentityMatches(string identity, string path) => identity.StartsWith("volume:", StringComparison.Ordinal) && Guid.TryParse(identity[7..].Split('/')[0], out var id) && IsStillMounted(id, path);
     internal static bool CanRecover(JournalState journal, IEnumerable<FolderPair> pairs)

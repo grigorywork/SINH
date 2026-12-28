@@ -11,7 +11,7 @@ internal readonly record struct TransferPreparation(
     internal static TransferPreparation Analyze(IReadOnlyList<Operation> operations,
         Func<string, WindowsVolumes.Limits> readLimits, CancellationToken token)
     {
-        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var roots = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var maxBytes = long.MaxValue;
         var maxName = int.MaxValue;
         bool readOnly = false, previous = false;

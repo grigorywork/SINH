@@ -18,10 +18,10 @@ public sealed class PairViewModel(FolderPair pair, Func<Task>? toggle = null) : 
     {
         if (path.Length <= 36) return path;
         var root = System.IO.Path.GetPathRoot(path) ?? "";
-        var tail = path.AsSpan(root.Length).TrimEnd('\\');
-        var last = tail.LastIndexOf('\\');
+        var tail = path.AsSpan(root.Length).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+        var last = tail.LastIndexOf(System.IO.Path.DirectorySeparatorChar);
         if (last <= 0) return path;
-        var parent = tail[..last].LastIndexOf('\\');
+        var parent = tail[..last].LastIndexOf(System.IO.Path.DirectorySeparatorChar);
         var start = parent >= 0 && tail.Length - parent < 30 ? parent : last;
         return string.Concat(root, "…", tail[start..]);
     }

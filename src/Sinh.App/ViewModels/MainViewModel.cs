@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using Sinh.Core;
 using Sinh.Settings;
 
@@ -67,20 +66,20 @@ public sealed partial class MainViewModel : Observable, IDisposable
         ToggleView = new(() => ChangeViewAsync(false));
         ToggleGrouping = new(() => ChangeViewAsync(true));
         Remove = new(RemoveSelectedAsync, () => Selected != null && !Busy && !BatchActive && !DialogOpen);
-        CopyError = new(() => { System.Windows.Clipboard.SetText(ErrorDetails ?? Status); return Task.CompletedTask; }, () => HasError);
+        CopyError = new(() => DesktopUi.Copy(ErrorDetails ?? Status), () => HasError);
         Add = new(() => EditPair(null), () => !Busy && !BatchActive && !DialogOpen);
         Edit = new(() => EditPair(Selected?.Pair), () => Selected != null && !Busy && !BatchActive && !DialogOpen);
         Pause = new(async () => { var id = Selected!.Pair.Id; if (ActivePairId == id) CancelRun?.Invoke(); await Store.UpdateAsync(s => s with { Pairs = s.Pairs.Select(p => p.Id == id ? p with { Paused = !p.Paused } : p).ToArray() }); }, () => Selected != null && !DialogOpen && (!Busy || ActivePairId == Selected.Pair.Id));
         Compare = new(async () => { if (RunPair != null) await RunPair(Selected!, false); }, () => Selected != null && RunPair != null && !Busy && !BatchActive && !DialogOpen);
         Sync = new(RunSelectionAsync, () => RunPair != null && Pairs.Any(p => !p.Pair.Paused) && !Busy && !BatchActive && !DialogOpen);
         Stop = new(() => { RequestStop(); return Task.CompletedTask; }, () => Busy || BatchActive);
-        Settings = new(() => { ShowModal(new SettingsWindow(Store, () => !Busy && !BatchActive)); return Task.CompletedTask; }, () => !DialogOpen && !BatchActive);
-        History = new(() => { ShowModal(new HistoryWindow(Selected!.Pair, Store.Current.HistoryLimitMiB * 1048576)); return Task.CompletedTask; }, () => Selected != null && !Busy && !BatchActive && !DialogOpen);
+        Settings = new(() => ShowModal(() => DesktopUi.Settings(Store, () => !Busy && !BatchActive)), () => !DialogOpen && !BatchActive);
+        History = new(() => ShowModal(() => DesktopUi.History(Selected!.Pair, Store.Current.HistoryLimitMiB * 1048576)), () => Selected != null && !Busy && !BatchActive && !DialogOpen);
         Store.Changed += OnChanged;
         Localizer.Current.PropertyChanged += LocaleChanged;
         Load(store.Current);
     }
-    private void OnChanged(object? sender, AppSettings s) => System.Windows.Application.Current.Dispatcher.InvokeAsync(() => Load(Store.Current));
+    private void OnChanged(object? sender, AppSettings s) => DesktopUi.Post(() => Load(Store.Current));
     private void LocaleChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { Raise(nameof(Status)); Raise(nameof(ProgressInfo)); Raise(nameof(SyncCaption)); Raise(nameof(ResultCaption)); List.RefreshLanguage(); foreach (var pair in Pairs) pair.RefreshLanguage(); }
     private void Load(AppSettings s)
     {
@@ -132,10 +131,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
         return true;
     }
 
-    private bool? ShowModal(Window window)
+    private async Task ShowModal(Func<Task> show)
     {
         dialogOpen = true; RefreshCommands();
-        try { window.Owner = System.Windows.Application.Current.MainWindow; return window.ShowDialog(); }
+        try { await show(); }
         finally { dialogOpen = false; RefreshCommands(); }
     }
     internal async Task RunSelectionAsync()
@@ -184,7 +183,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private async Task EditPair(FolderPair? pair)
     {
         dialogOpen = true; RefreshCommands();
-        try { await FolderPairEditor.EditAsync(System.Windows.Application.Current.MainWindow, Store, pair); }
+        try { await DesktopUi.Edit(Store, pair); }
         finally { dialogOpen = false; RefreshCommands(); }
     }
     public void Dispose() { List.Dispose(); Store.Changed -= OnChanged; Localizer.Current.PropertyChanged -= LocaleChanged; }

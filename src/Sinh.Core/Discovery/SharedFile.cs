@@ -8,6 +8,7 @@ internal static class SharedFile
     {
         try
         {
+            if (OperatingSystem.IsLinux()) return new(LinuxFileIdentity.Open(path), FileAccess.Read, 1, false);
             // The scanner and copy path already read into pooled buffers.
             return new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
                 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -19,6 +20,7 @@ internal static class SharedFile
     {
         try
         {
+            if (OperatingSystem.IsLinux()) return LinuxFileIdentity.Open(path);
             return File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
@@ -43,6 +45,7 @@ internal static class SharedFile
         var current = new FileInfo(path);
         if (!current.Exists || Version(handle) != before ||
             current.Length != before.Length || current.LastWriteTimeUtc != before.WriteTime ||
+            (OperatingSystem.IsLinux() && !LinuxFileIdentity.StillNamesFile(path, handle)) ||
             (OperatingSystem.IsWindows() && !WindowsPathIdentity.StillNamesFile(path, handle)))
             throw Changed(path);
     }

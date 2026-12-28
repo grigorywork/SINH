@@ -1,10 +1,10 @@
 Name:           sithi
-Version:        0.7.0~preview.5
+Version:        1.0
 Release:        1%{?dist}
 Summary:        SITHI folder synchronization for the Linux desktop
 License:        LicenseRef-SITHI
 URL:            https://github.com/grigorywork/SINH
-Source0:        SITHI-linux-x64.tar.gz
+Source0:        SITHI-1.0-linux-x64.tar.gz
 Source1:        sithi.desktop
 ExclusiveArch:  x86_64
 BuildRequires:  desktop-file-utils
@@ -56,5 +56,8 @@ test -x %{buildroot}%{_bindir}/sithi
 %{_datadir}/icons/hicolor/256x256/apps/sithi.png
 
 %changelog
+* Mon Dec 28 2026 MSS9LN - 1.0-1
+- SITHI 1.0 for Fedora 46.
+
 * Mon Dec 28 2026 MSS9LN - 0.7.0~preview.5-1
 - Package SITHI for Fedora 46 with the private .NET runtime.

@@ -26,10 +26,8 @@ internal static class FolderPairEditor
     private static void Validate(IReadOnlyList<FolderPair> results, IEnumerable<FolderPair> existing)
     {
         foreach (var result in results)
-        {
             PathRules.ValidatePair(result.Source, result.Destination);
-            PairBoundaries.Validate(result, existing.Concat(results));
-        }
+        PairBoundaries.ValidateBatch(results, existing);
     }
     internal static void PrepareDestinations(IReadOnlyList<FolderSelection.Roots> roots, string parent, bool grouped)
     {

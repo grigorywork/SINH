@@ -14,10 +14,11 @@ internal sealed record FolderPairDraft(FolderPair Template, bool IsNew, string N
         // Check every profile and volume before creating explicitly selected destination children.
         if (AutoOnConnect) foreach (var root in Roots) WindowsVolumes.Bind(UsbSide == UsbSide.Source ? root.Source : Parent);
         if (Grouped) foreach (var root in Roots) Sinh.Core.PathRules.ValidatePair(root.Source, Parent);
+        var bind = WindowsVolumes.CreateLocalBinder();
         var results = Roots.Select(root =>
         {
             var a = root.Source; var b = root.Destination;
-            var sourceBinding = WindowsVolumes.BindLocal(a); var targetBinding = WindowsVolumes.BindLocal(b);
+            var sourceBinding = bind(a); var targetBinding = bind(b);
             var changed = a != Template.Source || b != Template.Destination || Mode != Template.Mode || AllowDeletes != Template.AllowDeletes || UsbSide != Template.UsbSide;
             return Template with
             {
@@ -31,7 +32,7 @@ internal sealed record FolderPairDraft(FolderPair Template, bool IsNew, string N
                 LastSuccess = changed ? null : Template.LastSuccess
             };
         }).ToArray();
-        foreach (var result in results) PairBoundaries.Validate(result, existing.Concat(results));
+        PairBoundaries.ValidateBatch(results, existing);
         FolderPairEditor.PrepareDestinations(Roots, Parent, Grouped);
         return results;
     }

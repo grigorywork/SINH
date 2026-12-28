@@ -44,6 +44,7 @@ internal static class WindowsVolumes
         if (id == SystemVolumeId()) throw new IOException("Системный носитель не используется как подключаемый USB. Выберите расписание.");
         return (id, PathRules.RelativeTo(root, destination));
     }
+    internal static Func<string, (Guid Id, string Relative)?> CreateLocalBinder() => BindLocal;
     internal static (Guid Id, string Relative)? BindLocal(string path)
     {
         var root = Path.GetPathRoot(path)!; var id = Identity(root);

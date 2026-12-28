@@ -1,0 +1,58 @@
+name: SITHI 1.0 Linux paired measurements
+on:
+  push:
+    branches: [perf/sithi-1.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [fedora46, nixos]
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - name: Build the reference and the release using the same measurement code
+        run: |
+          bash tests/LinuxDistros/baseline.sh
+          bash tests/LinuxDistros/stage.sh
+      - name: Install native package and X11 test tools
+        run: bash tests/LinuxDistros/container.sh "$PLATFORM" setup
+      - name: Check installed desktop and engine
+        run: bash tests/LinuxDistros/container.sh "$PLATFORM" preflight
+      - name: Stage installed packages
+        run: |
+          mkdir -p artifacts/packages
+          cp artifacts/report/commit.txt artifacts/packages
+          if [[ $PLATFORM == nixos ]]; then
+            cp artifacts/SITHI-1.0-{linux-x64,NixOS-x86_64}.{tar.gz,sha256} artifacts/packages
+          else
+            cp artifacts/sithi-1.0-fedora46-x86_64.{rpm,sha256} artifacts/packages
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SITHI-1.0-packages-${{ matrix.platform }}
+          path: artifacts/packages
+          if-no-files-found: error
+          compression-level: 0
+      - name: Measure 7200 seconds of paired work, plus eight X11 suites
+        run: bash tests/LinuxDistros/container.sh "$PLATFORM" compare 15000 80
+      - name: Verify measured intervals and matching profiles
+        run: python3 scripts/verify-groups.py artifacts/report "$PLATFORM" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sithi-1.0-measurements-${{ matrix.platform }}
+          path: artifacts/report
+          if-no-files-found: warn

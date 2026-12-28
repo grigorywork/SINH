@@ -4,7 +4,7 @@ set -euo pipefail
 platform=$1
 phase=$2
 seconds=${3:-7200}
-out=${4:-/work/report}
+out=${REPORT_DIR:-/work/report}
 mkdir -p "$out"
 HOME=$(mktemp -d)
 export SITHI_SOFTWARE=1 HOME
@@ -50,6 +50,9 @@ if [[ $phase == preflight ]]; then
     timeout 480 "$core" 2>&1 | tee "$out/core.log"
     gui "$ui" 2>&1 | tee "$out/desktop.log"
     exit 0
+fi
+if [[ $phase == compare ]]; then
+    source /repo/tests/LinuxDistros/compare.sh
 fi
 [[ $phase == audit ]] || exit 2
 "$core" --soak "$seconds" "$seed" "$out/soak.json" >"$out/soak.log" 2>&1 &

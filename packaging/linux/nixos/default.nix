@@ -1,5 +1,5 @@
 { pkgs ? import <nixpkgs> { }
-, archive ? ./SITHI-linux-x64.tar.gz
+, archive ? ./SITHI-1.0-linux-x64.tar.gz
 , desktop ? ./sithi.desktop
 }:
 
@@ -14,7 +14,7 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "sithi";
-  version = "0.7.0-preview.5";
+  version = "1.0";
   src = archive;
   sourceRoot = "SITHI";
   nativeBuildInputs = [ pkgs.patchelf pkgs.makeWrapper pkgs.desktop-file-utils ];

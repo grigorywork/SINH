@@ -162,6 +162,7 @@ internal static class Program
         Require(ReferenceEquals(sectionContent, expandedSection.Content) &&
             !DependencyPropertyHelper.GetValueSource(sectionContent, UIElement.OpacityProperty).IsAnimated,
             "Reopening an existing settings section rebuilt its content or restarted a reveal");
+        Require(Children<TextBlock>(settings).Any(t => t.Text == "SITHI 1.0"), "Unexpected About version");
         Require(Children<Expander>(settings).Count() == 5, "Settings contain redundant sections");
         Require(ReferenceEquals(settings.Icon, window.Icon) && Children<Image>(settings).Any(image => ReferenceEquals(image.Source, window.Icon)),
             "The settings window and About panel must use the shared SITHI icon");

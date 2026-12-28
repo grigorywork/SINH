@@ -9,4 +9,4 @@ dotnet publish tests/Sinh.Checks -c Release -r linux-x64 --self-contained true -
 dotnet publish tests/Sinh.LinuxChecks -c Release -r linux-x64 --self-contained true --no-restore -p:DebugType=None -o artifacts/checks/Sinh.LinuxChecks
 mkdir -p artifacts/report
 git rev-parse HEAD >artifacts/report/commit.txt
-cp artifacts/SITHI-linux-x64.sha256 artifacts/report/
+cp artifacts/SITHI-1.0-linux-x64.sha256 artifacts/report/

@@ -1,20 +1,20 @@
-# SITHI · MSS9LN
+# SITHI 1.0 · MSS9LN
 
 Программа синхронизации файлов USB/ПК.
 
-**Linux x64, Fedora 46 и NixOS** · [Запуск, требования и сборка](docs/linux/README.md) · [Интерфейс](docs/linux/pairs.png) · [Проверки и архивы GitHub Actions](https://github.com/grigorywork/SINH/actions/workflows/linux-checks.yml?query=branch%3Alinux)
+**Linux x64, Fedora 46 и NixOS** · [Запуск, требования и сборка](docs/linux/README.md) · [Интерфейс](docs/linux/pairs.png) · [Проверки и архивы GitHub Actions](https://github.com/grigorywork/SINH/actions/workflows/linux-checks.yml?query=branch%3A1.0)
 
-Ветка `linux` содержит самостоятельное приложение на Avalonia, общий движок и исходный Windows-интерфейс WPF. В Linux нужен X11 или XWayland. Тестовая сборка не требует Wine или отдельной установки .NET.
+Ветка `1.0` содержит самостоятельное приложение на Avalonia, общий движок и исходный Windows-интерфейс WPF. В Linux нужен X11 или XWayland. Программа не требует Wine или отдельной установки .NET.
 
-[Скачать SITHI.exe для Windows x64](https://github.com/grigorywork/SINH/releases/download/v0.7.0-preview.5/SITHI.exe) · [ZIP, исходники и SHA256](https://github.com/grigorywork/SINH/releases/tag/v0.7.0-preview.5)
+[Исходники 1.0](https://github.com/grigorywork/SINH/tree/1.0) · [Ранее опубликованные выпуски](https://github.com/grigorywork/SINH/releases)
 
-SITHI 0.7.0-preview.5 считает оставшиеся файлы для трея в фоне. После синхронизации остаётся список пар. Существующие настройки, пары и история загружаются из каталога `%LOCALAPPDATA%/SINH`.
+SITHI 1.0 считает оставшиеся файлы для трея в фоне. После синхронизации остаётся список пар. Существующие настройки, пары и история загружаются из каталога `%LOCALAPPDATA%/SINH`.
 
 Самостоятельный синхронизатор папок для Windows 10/11 x64. C# / .NET 10 LTS / WPF / MVVM, компоненты Material Design. Результаты проверок этой ветки приведены в [docs/NEXT-CHAT.md](docs/NEXT-CHAT.md).
 
 ## Оформление в этой ветке
 
-[Снимки окон на Windows](docs/ui/README.md) относятся к ветке `ui/sithi-smooth`. Ссылка на выпуск выше ведёт к прежней сборке. Перед запуском тестовой сборки закройте старую через меню трея «Выход».
+[Снимки окон на Windows](docs/ui/README.md) относятся к ветке `ui/sithi-smooth`. Перед запуском версии 1.0 закройте старую через меню трея «Выход».
 
 У нового профиля сразу включены тёмный фон, голубые кнопки и Open Sans. В существующем профиле нажмите **Настройки → Внешний вид → Стиль SITHI**. Кнопка меняет тему, акцент и шрифт, отключает стекло и сохраняет язык, масштаб и пары. При питании от батареи, высокой контрастности или отключённых анимациях Windows переходы отключены.
 

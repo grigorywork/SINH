@@ -59,7 +59,7 @@ public sealed class App : Application
     internal static string DataDirectory { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),"SITHI");
     internal static string Pipe => "sithi-" + LinuxVolumes.Key(DataDirectory).ToString("N");
-    internal const string DisplayVersion = "0.7.0 · Linux";
+    internal static string DisplayVersion => typeof(App).Assembly.GetName().Version!.ToString(2);
     internal static SettingsStore SettingsStore { get; set; } = null!;
     internal static MainWindow Main { get; private set; } = null!;
     internal static LinuxEvents Events { get; private set; } = null!;

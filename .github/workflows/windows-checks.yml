@@ -41,12 +41,15 @@ jobs:
             }
             if ($process.MainWindowTitle -ne 'SITHI') { throw "Unexpected window title: $($process.MainWindowTitle)" }
             if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'SITHI did not exit normally.' }
+            $info = (Get-Item (Join-Path $unpacked 'SITHI.exe')).VersionInfo
+            if (($info.ProductVersion -split '[+]')[0] -ne '1.0' -or $info.ProductName -ne 'SITHI') { throw 'Unexpected application name or version.' }
+            $info | Select-Object ProductName, ProductVersion, FileVersion | ConvertTo-Json | Set-Content artifacts/windows-validation/version.json
             Get-FileHash (Join-Path $unpacked 'SITHI.exe') | ConvertTo-Json | Set-Content artifacts/windows-validation/portable.json
           } finally { if (-not $process.HasExited) { $process.Kill() } }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'push'
         with:
-          name: SITHI-win-x64-test
+          name: SITHI-1.0-win-x64
           path: ${{ runner.temp }}/sithi-portable-smoke
           if-no-files-found: error
           retention-days: 7

@@ -23,12 +23,12 @@ if [[ $1 == setup ]]; then
         install=(docker exec sithi dnf -y --setopt=install_weak_deps=False install)
         "${install[@]}" rpm-build desktop-file-utils dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth xdotool dejavu-sans-fonts
         docker exec sithi bash /repo/scripts/package-fedora.sh /work
-        "${install[@]}" /work/sithi-fedora46-x86_64.rpm
-        cp artifacts/sithi-fedora46-x86_64.sha256 artifacts/report/
+        "${install[@]}" /work/sithi-1.0-fedora46-x86_64.rpm
+        cp artifacts/sithi-1.0-fedora46-x86_64.sha256 artifacts/report/
     else
         bash scripts/package-nixos.sh
-        tar -C artifacts -xzf artifacts/SITHI-NixOS-x86_64.tar.gz
-        cp artifacts/SITHI-NixOS-x86_64.sha256 artifacts/report/
+        tar -C artifacts -xzf artifacts/SITHI-1.0-NixOS-x86_64.tar.gz
+        cp artifacts/SITHI-1.0-NixOS-x86_64.sha256 artifacts/report/
         docker exec sithi nix build --no-link --print-out-paths -L /work/SITHI-NixOS
         docker exec sithi nix build --impure --file /repo/tests/LinuxDistros/harness.nix --argstr folder /work/SITHI-NixOS --out-link /tmp/tools -L
     fi

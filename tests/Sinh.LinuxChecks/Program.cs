@@ -17,9 +17,10 @@ internal static class LinuxChecks
     private static string Dir(string name) => Directory.CreateDirectory(Path.Combine(root,name)).FullName;
 
     [STAThread]
-    public static int Main()
+    public static int Main(string[] args)
     {
         if (!OperatingSystem.IsLinux()) return 1;
+        if (args is ["--measure-group", var folder, var span]) return GroupMeasure.Run(folder, int.Parse(span));
         root = Directory.CreateTempSubdirectory("sithi-").FullName;
         try
         {
@@ -193,6 +194,10 @@ internal static class LinuxChecks
         Check(File.ReadAllText(target)=="Сохранено","restore history");
         model.Settings.Execute(null);
         var settings=await Modal(window);
+        Click(settings,"О программе");
+        await Wait(()=>Find<TextBlock>(settings).Any(t=>t.Text=="SITHI 1.0"),"About version");
+        Check(App.DisplayVersion=="1.0","About shows SITHI 1.0");
+        Click(settings,"О программе");
         Click(settings,"Пары папок");
         await Capture(settings,"settings");
         Click(settings,"Пары папок");
@@ -210,7 +215,44 @@ internal static class LinuxChecks
         await ConfigurationTransfer.ExportAsync(store.Current,backup);
         var imported=(await ConfigurationTransfer.ReadImportAsync(backup)).Pairs.Single();
         Check(imported.Paused && !imported.AutoOnConnect && LinuxVolumes.Resolve(imported)==null,"import cannot write");
+        await Task.Run(CheckBatch);
         await CheckTransfer(window);
+    }
+    private static void CheckBatch()
+    {
+        static bool Reject(Action operation)
+        {
+            try { operation(); return false; }
+            catch (IOException) { return true; }
+        }
+        var parent = Dir("copies");
+        var paths = Enumerable.Range(0,12).Select(i => Dir($"job-{i}")).ToArray();
+        var draft = new FolderPairDraft(new(),true,"Set",FolderSelection.Map(paths,parent,true),parent,true,
+            UsbSide.Destination,Sinh.Settings.SyncMode.Updates,false,true,false,false,0,[]);
+        var pairs = draft.Build([]);
+        var first = pairs[0];
+        Check(pairs.Length == 12 && pairs.All(p => LinuxVolumes.Resolve(p) == p && Directory.Exists(p.Destination)),
+            "independent batch and mounted identities");
+        PairBoundaries.ValidateBatch([first],pairs);
+        var shared = pairs[1] with { Source=first.Source, SourceRelativePath=first.SourceRelativePath };
+        PairBoundaries.ValidateBatch([first,shared],[]);
+        Check(Reject(()=>PairBoundaries.ValidateBatch([first,shared with {Mode=Sinh.Settings.SyncMode.TwoWay}],[])),
+            "two-way shared source rejected");
+        Check(Reject(()=>PairBoundaries.ValidateBatch([first,pairs[1] with {Destination=first.Destination,UsbRelativePath=first.UsbRelativePath}],[])),
+            "duplicate destination rejected");
+        var missing = first with {UsbId=Guid.NewGuid()};
+        PairBoundaries.ValidateBatch([pairs[1]],[missing]);
+        Check(Reject(()=>PairBoundaries.ValidateBatch([pairs[1],missing],[])) &&
+            Reject(()=>PairBoundaries.ValidateBatch([first with {Destination=pairs[1].Destination}],[])),
+            "disconnected or redirected new destination rejected");
+        var nested = Dir("job-0/child");
+        var blocked = draft with {Roots=FolderSelection.Map([Dir("independent"),nested],parent,true)};
+        Check(Reject(()=>blocked.Build([first with {Mode=Sinh.Settings.SyncMode.TwoWay}])) &&
+            blocked.Roots.All(r=>!Directory.Exists(r.Destination)), "all boundaries checked before creating directories");
+        var link = Path.Combine(parent,"link");
+        Directory.CreateSymbolicLink(link,paths[3]);
+        Check(Reject(()=>(draft with {Roots=FolderSelection.Map([Dir("link")],parent,true)}).Build([])),
+            "batch symlink destination rejected");
     }
     private static async Task CheckTransfer(MainWindow window)
     {

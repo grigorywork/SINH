@@ -18,8 +18,8 @@ def verify(folder, platform, source):
     require(read("platform.txt") == platform and read("commit.txt") == source, "wrong target")
     require(re.fullmatch(r"[a-f0-9]{40}", source), "incomplete commit")
     require(re.fullmatch(r".+@sha256:[a-f0-9]{64}", read("image.txt")), "image digest")
-    package = "sithi-fedora46-x86_64" if platform == "fedora46" else "SITHI-NixOS-x86_64"
-    for artifact in ("SITHI-linux-x64", package):
+    package = "sithi-1.0-fedora46-x86_64" if platform == "fedora46" else "SITHI-1.0-NixOS-x86_64"
+    for artifact in ("SITHI-1.0-linux-x64", package):
         require(re.fullmatch(r"[a-f0-9]{64}  " + re.escape(artifact) + r"\.(rpm|tar\.gz)",
                              read(artifact + ".sha256")), "package digest")
     os_id = ".fc46." if platform == "fedora46" else "/nix/store/"
@@ -47,7 +47,7 @@ def verify(folder, platform, source):
         require(abs((when - start).total_seconds() - offset) < 20 and when < end, "GUI coverage")
     for name in ["desktop"] + [f"ui-{i}" for i in range(0, 7200, 900)]:
         log = read(name + ".log")
-        require(log.endswith("Passed 32 Linux checks") and log.count("PASS ") == 32, name)
+        require(log.endswith("Passed 39 Linux checks") and log.count("PASS ") == 39, name)
     return dict(platform=platform, source=source, desktop_suites=8,
                 **{k: report[k] for k in ("StartedAt", "UpdatedAt", "DurationSeconds", "Iterations",
                                          "Cancellations", "Guarded", "FailureCount", "CoreSHA256")})

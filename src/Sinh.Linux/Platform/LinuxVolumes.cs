@@ -111,10 +111,16 @@ internal static class LinuxVolumes
         }
     }
 
-    internal static (Guid Id, string Relative)? BindLocal(string path)
+    internal static Func<string, (Guid Id, string Relative)?> CreateLocalBinder()
+    {
+        var mounts = Mounts();
+        return path => BindLocal(path, mounts);
+    }
+
+    private static (Guid Id, string Relative) BindLocal(string path, Snapshot mounts)
     {
         ValidatePath(path);
-        var volume = Mounts().At(path);
+        var volume = mounts.At(path);
         if (IsMedia(path) && !IsMedia(volume.Root))
             throw new IOException("Настроенный носитель отключён.");
         if (IsMedia(volume.Root) && volume.Device.StartsWith("/dev/", StringComparison.Ordinal) && !volume.Portable)

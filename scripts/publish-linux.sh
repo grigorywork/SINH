@@ -35,6 +35,6 @@ assert icon[offset:offset+4]==b"\x89PNG"
 PY
 chmod -R u+rwX,go+rX "$app"
 chmod 755 "$app/SITHI"
-tar -C "$stage" --sort=name --owner=0 --group=0 -czf "$stage/SITHI-linux-x64.tar.gz" SITHI
-mv "$stage/SITHI-linux-x64.tar.gz" artifacts/
-(cd artifacts && sha256sum SITHI-linux-x64.tar.gz >SITHI-linux-x64.sha256 && sha256sum -c SITHI-linux-x64.sha256)
+tar -C "$stage" --sort=name --owner=0 --group=0 -czf "$stage/SITHI-1.0-linux-x64.tar.gz" SITHI
+mv "$stage/SITHI-1.0-linux-x64.tar.gz" artifacts/
+(cd artifacts && sha256sum SITHI-1.0-linux-x64.tar.gz >SITHI-1.0-linux-x64.sha256 && sha256sum -c SITHI-1.0-linux-x64.sha256)

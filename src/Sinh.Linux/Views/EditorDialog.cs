@@ -156,11 +156,7 @@ internal sealed class EditorDialog : Dialog
             });
             await store.UpdateAsync(s=>
             {
-                foreach(var result in results)
-                {
-                    var resolved=LinuxVolumes.Resolve(result)??throw new IOException(T("Настроенный носитель отключён."));
-                    PairBoundaries.Validate(resolved,s.Pairs.Concat(results));
-                }
+                PairBoundaries.ValidateBatch(results, s.Pairs);
                 return s with {Pairs=original==null ? [..s.Pairs,..results] :
                     s.Pairs.Select(p=>p.Id==original.Id?results[0] with {Paused=p.Paused}:p).ToArray()};
             });

@@ -1,7 +1,7 @@
 name: Linux checks
 on:
   push:
-    branches: [linux]
+    branches: [linux, '1.0']
     paths: ['src/**', 'tests/**', 'scripts/publish-linux.sh', 'global.json', '*.props', '.github/workflows/linux-checks.yml']
   workflow_dispatch:
 permissions:
@@ -25,9 +25,9 @@ jobs:
         run: bash scripts/publish-linux.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: SITHI-linux-x64
+          name: SITHI-1.0-linux-x64
           path: |
-            artifacts/SITHI-linux-x64.tar.gz
-            artifacts/SITHI-linux-x64.sha256
+            artifacts/SITHI-1.0-linux-x64.tar.gz
+            artifacts/SITHI-1.0-linux-x64.sha256
           if-no-files-found: error
           compression-level: 0

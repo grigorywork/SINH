@@ -1,0 +1,117 @@
+name: Publish SITHI 1.0
+on:
+  push:
+    branches: [release-assets/sithi-v1.0]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: publish-sithi-v1.0
+  cancel-in-progress: false
+env:
+  GH_REPO: grigorywork/SINH
+  SITHI_TAG: v1.0
+  SITHI_SOURCE: 3c614b5fa1d0b19c1d3d75a08f236246137472bc
+  SITHI_BUILD_RUN: '52292771483'
+  SITHI_PERF_RUN: '52292808244'
+  SITHI_RELEASE_ID: '500986830'
+jobs:
+  smoke:
+    if: github.repository == 'grigorywork/SINH'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.standalone.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the exact standalone EXE on Windows
+        id: standalone
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = gh run view $env:SITHI_BUILD_RUN --json conclusion,headSha | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or $run.headSha -ne $env:SITHI_SOURCE) { throw 'The combined release source did not pass Windows checks.' }
+          gh run download $env:SITHI_BUILD_RUN --name SITHI-1.0-win-x64 --dir "$env:RUNNER_TEMP/sithi-bundle"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the tested portable package.' }
+          $folder = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/sithi-standalone"
+          $exe = Join-Path $folder.FullName 'SITHI.exe'
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/sithi-bundle/SITHI.exe" -Destination $exe
+          if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -notlike '1.0*') { throw 'Unexpected EXE version.' }
+          node .github/ship/icon.cjs $exe src/Sinh.App/Assets/sithi.ico
+          if ($LASTEXITCODE -ne 0) { throw 'The EXE did not contain the approved icon.' }
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe
+          if ($signature.Status -ne 'NotSigned') { throw "Unexpected signature status: $($signature.Status)" }
+          $process = Start-Process -FilePath $exe -WorkingDirectory $folder.FullName -PassThru
+          try {
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              Start-Sleep -Milliseconds 500
+              $process.Refresh()
+              if ($process.HasExited) { throw 'The standalone EXE exited before showing its window.' }
+              if ($process.MainWindowHandle -ne 0 -and $process.MainWindowTitle -eq 'SITHI') { $ready = $true; break }
+            }
+            if (-not $ready -or -not $process.CloseMainWindow() -or -not $process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
+              throw 'The standalone EXE did not open and close normally.'
+            }
+          } finally {
+            if (-not $process.HasExited) { $process.Kill() }
+          }
+          $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$sha" | Add-Content $env:GITHUB_OUTPUT
+          Write-Host "Standalone SITHI.exe opened and closed normally. SHA-256 $sha"
+  publish:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SITHI_EXE_SHA: ${{ needs.smoke.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate source, reports and portable packages and populate draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SITHI_SOURCE"
+          git diff --exit-code "$SITHI_SOURCE" HEAD -- src scripts packaging tests Directory.Build.props
+          gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID" | jq -e --arg tag "$SITHI_TAG" --arg sha "$SITHI_SOURCE" '.draft and (.prerelease|not) and .tag_name == $tag and .target_commitish == $sha'
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          python3 "$GITHUB_WORKSPACE/.github/ship/prepare.py"
+          cd assets
+          sha256sum -c SHA256SUMS.txt
+          for asset in *; do
+            expected="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
+            existing="$(gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID/assets" --jq ".[] | select(.name == \"$asset\") | .digest")"
+            if [[ -z "$existing" ]]; then
+              gh release upload "$SITHI_TAG" "$asset"
+              existing="$(gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID/assets" --jq ".[] | select(.name == \"$asset\") | .digest")"
+            fi
+            test "$existing" = "$expected"
+          done
+          gh api "repos/$GH_REPO/releases/$SITHI_RELEASE_ID/assets" | jq -e 'length == 8 and all(.state == "uploaded")'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sithi-1.0-chat-copy
+          path: |
+            ${{ runner.temp }}/release/assets/SITHI-1.0-all-platforms-x64.zip
+            ${{ runner.temp }}/release/assets/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+      - name: Publish stable 1.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release edit "$SITHI_TAG" --draft=false --prerelease=false --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$SITHI_TAG" --arg sha "$SITHI_SOURCE" '(.draft|not) and (.prerelease|not) and .tag_name == $tag and .target_commitish == $sha'
+          test "$(gh api "repos/$GH_REPO/commits/$SITHI_TAG" --jq .sha)" = "$SITHI_SOURCE"

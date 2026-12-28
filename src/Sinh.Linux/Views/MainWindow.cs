@@ -39,12 +39,14 @@ public sealed partial class MainWindow : Shell
         model.List.Changed+=QueueRebuild;
         Rebuild();
         Body.IsEnabled=false;
-        Opened += async (_,_) =>
+        Opened += FinishStartup;
+        async void FinishStartup(object? sender, EventArgs args)
         {
+            Opened -= FinishStartup;
             try { await startup; }
             catch(Exception e) { Model.SetError(e); }
             Body.IsEnabled=true; Volatile.Write(ref ready,true); scheduler.RequestProbe();
-        };
+        }
         Closing+=CloseRequested;
     }
     private void MountChanged() => scheduler.RequestDeviceProbe(true);
@@ -263,7 +265,7 @@ public sealed partial class MainWindow : Shell
         var menu=new ContextMenu();
         void Item(string label,MaterialIconKind kind,Func<Task> run) =>
             menu.Items.Add(new MenuItem {Header=T(label),Icon=UI.Icon(kind),Command=new AsyncCommand(run,()=>Model.CanEditPairOptions)});
-        Item("Типы файлов…",MaterialIconKind.FilterOutline,()=>Model.EditFileTypesAsync(row));
+        Item("Типы файлов…",row.Pair.IncludedExtensions.Count==0?MaterialIconKind.FilterOutline:MaterialIconKind.Filter,()=>Model.EditFileTypesAsync(row));
         Item("Скопировать список передачи",MaterialIconKind.ClipboardOutline,async ()=>
         {
             var report=await Coordinator.LoadTransferAsync(row.Pair.Id);

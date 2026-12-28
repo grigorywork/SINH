@@ -41,7 +41,7 @@ internal static class Program
         catch (IOException)
         {
             using var channel = new NamedPipeClientStream(".",App.Pipe,PipeDirection.Out,PipeOptions.CurrentUserOnly);
-            try { channel.Connect(1800); channel.WriteByte(1); return 0; }
+            try { channel.Connect(1800); return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
         }
         using (lease)
@@ -68,6 +68,8 @@ public sealed class App : Application
     private readonly CancellationTokenSource exit = new();
     private ConfigurationBackups? backups;
     private static TrayIcon? tray;
+    private static WindowIcon? busyMark, writingMark;
+    private static NativeMenuItem? trayStatus;
     internal static bool TrayAvailable { get; private set; }
     internal static bool Exiting;
     internal static Action<MainWindow>? TestStart { get; set; }
@@ -112,8 +114,11 @@ public sealed class App : Application
             };
             Events.Changed += () => DesktopUi.Post(() => { Main.RefreshPower(); model.RefreshMotion(); });
             backups = new ConfigurationBackups(SettingsStore, Events);
-            Main.Opened += async (_, _) =>
+            // Avalonia raises Opened again when a window is restored from the tray.
+            Main.Opened += StartOnce;
+            async void StartOnce(object? sender, EventArgs args)
             {
+                Main.Opened -= StartOnce;
                 try
                 {
                     if (TestStart == null)
@@ -126,7 +131,7 @@ public sealed class App : Application
                     TestStart?.Invoke(Main);
                 }
                 catch (Exception ex) { model.SetError(ex); }
-            };
+            }
             desktop.Exit += (_, _) =>
             {
                 exit.Cancel();
@@ -170,13 +175,29 @@ public sealed class App : Application
         catch (Exception ex) { Console.Error.WriteLine("SITHI tray: " + ex.Message); }
     }
 
+    private static WindowIcon Badge(IBrush brush)
+    {
+        using var bitmap = new RenderTargetBitmap(new PixelSize(32,32));
+        using (var context = bitmap.CreateDrawingContext())
+        {
+            context.DrawImage(Logo, new Rect(0,0,32,32));
+            context.DrawEllipse(Brushes.Black, null, new Point(25,25), 7,7);
+            context.DrawEllipse(brush, null, new Point(25,25), 5,5);
+        }
+        return new WindowIcon(bitmap);
+    }
+
     private static void UpdateTooltip()
     {
         if (tray == null) return;
         var m = Main.Model;
         var label = m.WritingFiles ? Format("TrayWriting",m.PendingFiles,m.PendingPairs) :
-            m.Busy || m.BatchActive ? Format("TrayQueue",m.PendingPairs) : "SITHI";
+            m.Busy || m.BatchActive ? Format("TrayQueue",m.PendingPairs) : T("SITHI в простое");
+        if (trayStatus != null && trayStatus.Header != label) trayStatus.Header = label;
         if (tray.ToolTipText != label) tray.ToolTipText = label;
+        var icon = m.WritingFiles ? writingMark ??= Badge(Brushes.DodgerBlue)
+            : m.Busy || m.BatchActive ? busyMark ??= Badge(Brushes.Gold) : Mark;
+        if (tray.Icon != icon) tray.Icon = icon;
     }
 
     private static void UpdateTray()
@@ -189,6 +210,9 @@ public sealed class App : Application
             entry.Click += (_, _) => run();
             menu.Items.Add(entry);
         }
+        trayStatus = new NativeMenuItem("SITHI") { IsEnabled = false };
+        menu.Items.Add(trayStatus);
+        menu.Items.Add(new NativeMenuItemSeparator());
         Item("Открыть SITHI", DesktopUi.ShowMain);
         Item("Синхронизировать", () => Main.Model.Sync.Execute(null));
         Item("Остановить", Main.Model.RequestStop);

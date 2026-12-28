@@ -105,6 +105,12 @@ internal static class LinuxChecks
         await Wait(()=>window.IsVisible&&window.Bounds.Width>0,"start");
         Check(!model.HasPairs && !store.Current.ShowSyncSummary && !store.Current.ShowPlanBeforeSync,"manual defaults");
         await Capture(window,"welcome");
+        int reopened=0;
+        App.TestStart=_=>reopened++;
+        window.Hide();
+        DesktopUi.ShowMain();
+        await Task.Delay(250);
+        Check(window.IsVisible && reopened==0,"restore does not repeat startup");
         Check(PathRules.Contains(root,LinuxDesktop.StartupFile),"isolated XDG");
         await LinuxDesktop.SetStartup(true);
         Check(File.ReadAllText(LinuxDesktop.StartupFile).Contains("--autostart"),"login desktop entry");

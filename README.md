@@ -2,7 +2,7 @@
 
 Программа синхронизации файлов USB/ПК.
 
-**Linux x64** · [Запуск, требования и сборка](docs/linux/README.md) · [Интерфейс](docs/linux/pairs.png) · [Проверки и архивы GitHub Actions](https://github.com/grigorywork/SINH/actions/workflows/linux-checks.yml?query=branch%3Alinux)
+**Linux x64, Fedora 46 и NixOS** · [Запуск, требования и сборка](docs/linux/README.md) · [Интерфейс](docs/linux/pairs.png) · [Проверки и архивы GitHub Actions](https://github.com/grigorywork/SINH/actions/workflows/linux-checks.yml?query=branch%3Alinux)
 
 Ветка `linux` содержит самостоятельное приложение на Avalonia, общий движок и исходный Windows-интерфейс WPF. В Linux нужен X11 или XWayland. Тестовая сборка не требует Wine или отдельной установки .NET.
 

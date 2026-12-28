@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=SITHI
+GenericName=Folder synchronization
+GenericName[ru]=Синхронизация папок
+Comment=Sync files between folders and removable drives
+Comment[ru]=Синхронизация папок и съёмных носителей
+Exec=sithi
+Icon=sithi
+Terminal=false
+StartupWMClass=SITHI
+Categories=Utility;FileTools;
+Keywords=sync;USB;mirror;
+Keywords[ru]=папки;синхронизация;флешка;зеркало;

@@ -33,7 +33,11 @@ public class Shell : Window
                 MinWidth=Math.Min(MinWidth,size.Width);
                 MinHeight=Math.Min(MinHeight,size.Height);
                 Width=Math.Min(Width,size.Width); Height=Math.Min(Height,size.Height);
-                if (Position.Y < display.WorkingArea.Y) Position=new PixelPoint(Position.X,display.WorkingArea.Y);
+                // CenterScreen uses the requested size before we clamp it on small displays.
+                var area=display.WorkingArea;
+                var right=Math.Max(area.X,area.Right-(int)Math.Ceiling(Width*display.Scaling));
+                var bottom=Math.Max(area.Y,area.Bottom-(int)Math.Ceiling(Height*display.Scaling));
+                Position=new PixelPoint(Math.Clamp(Position.X,area.X,right),Math.Clamp(Position.Y,area.Y,bottom));
             }
             Reveal(Body);
         };

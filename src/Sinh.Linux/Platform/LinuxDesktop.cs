@@ -18,7 +18,10 @@ internal static class LinuxDesktop
             return "\"" + raw.Replace("\\", "\\\\\\\\").Replace("\"", "\\\\\"").Replace("%","%%")
                 .Replace("$","\\\\$").Replace("`","\\\\`") + "\"";
         }
-        var command = Arg(executable);
+        // The bare store apphost lacks its wrapper's libraries. Prefer the installed
+        // profile command so that autostart also follows NixOS generations.
+        var command = Arg(StartupExecutable(executable, Environment.GetEnvironmentVariable("SITHI_NIX_LAUNCHER"),
+            Environment.GetEnvironmentVariable("PATH")));
         if (Path.GetFileName(executable) == "dotnet") command += " " + Arg(typeof(App).Assembly.Location);
         Directory.CreateDirectory(Path.GetDirectoryName(StartupFile)!);
         var temp = StartupFile + Guid.NewGuid().ToString("N") + ".tmp";
@@ -28,6 +31,25 @@ internal static class LinuxDesktop
             File.Move(temp, StartupFile, true);
         }
         finally { File.Delete(temp); }
+    }
+
+    internal static string StartupExecutable(string executable, string? wrapper, string? search)
+    {
+        if (!executable.StartsWith("/nix/store/", StringComparison.Ordinal) ||
+            !executable.EndsWith("/lib/sithi/SITHI", StringComparison.Ordinal) ||
+            wrapper != executable[..^"/lib/sithi/SITHI".Length] + "/bin/sithi") return executable;
+        foreach (var dir in (search ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!Path.IsPathFullyQualified(dir)) continue;
+            var entry = new FileInfo(Path.Combine(dir, "sithi"));
+            try
+            {
+                if (entry.Exists) return entry.FullName == wrapper || entry.ResolveLinkTarget(true)?.FullName == wrapper
+                    ? "sithi" : wrapper;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return wrapper; }
+        }
+        return wrapper;
     }
 
     internal static async Task Run(string executable, params string[] arguments)

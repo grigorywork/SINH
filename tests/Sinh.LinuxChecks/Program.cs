@@ -112,6 +112,12 @@ internal static class LinuxChecks
         await Task.Delay(250);
         Check(window.IsVisible && reopened==0,"restore does not repeat startup");
         Check(PathRules.Contains(root,LinuxDesktop.StartupFile),"isolated XDG");
+        const string apphost = "/nix/store/test-sithi/lib/sithi/SITHI";
+        const string wrapper = "/nix/store/test-sithi/bin/sithi";
+        Check(LinuxDesktop.StartupExecutable(apphost,wrapper,"") == wrapper &&
+            LinuxDesktop.StartupExecutable(apphost,"/tmp/other","") == apphost &&
+            LinuxDesktop.StartupExecutable("/usr/lib64/sithi/SITHI",wrapper,"") == "/usr/lib64/sithi/SITHI",
+            "Nix autostart keeps its library wrapper, Fedora uses the installed apphost");
         await LinuxDesktop.SetStartup(true);
         Check(File.ReadAllText(LinuxDesktop.StartupFile).Contains("--autostart"),"login desktop entry");
         await LinuxDesktop.SetStartup(false);
